@@ -351,7 +351,10 @@ manter contraste AA sobre branco.
   `Permissions-Policy` liberando `camera=(self)` (o site bloqueia `camera=()`),
   `X-Robots-Tag: noindex, nofollow`, `Cache-Control: no-store` na API, e CSP
   sem `'unsafe-inline'` em `script-src`.
-- `robots.txt` ganha `Disallow: /sistema` e `Disallow: /api`.
+- `robots.txt` **não** bloqueia `/sistema` nem `/api`, seguindo a regra já
+  documentada nele: bloquear por robots impediria o Google de ler o
+  `noindex`. O sinal fica no `X-Robots-Tag: noindex, nofollow` (API e
+  `/sistema/*`) e no `<meta name="robots">` do `sistema/index.html`.
 - O repositório é **público**: nenhum dado, backup ou segredo é comitado.
   IDs do D1/R2 no `wrangler.toml` não são segredos.
 
