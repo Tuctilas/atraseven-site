@@ -237,3 +237,45 @@ Turnstile (`script-src` e `frame-src`).
 - Google Fonts: Bebas Neue + Barlow + Barlow Condensed
 - Canvas API para o fundo de engrenagens
 - Back-end Node.js/Express no Render + Cloudflare R2 para armazenamento
+
+## Sistema de relatórios de manutenção (`/sistema` e `/api`)
+
+Sistema interno para a equipe do galpão (tablets) montar relatórios de
+manutenção que o escritório recebe e acompanha. Desenho completo em
+`docs/superpowers/specs/2026-11-27-sistema-relatorios-manutencao-design.md`.
+
+| Pasta | O quê |
+|---|---|
+| `servidor/` | API (módulos ES, sem dependências npm de runtime) |
+| `functions/api/[[rota]].js` | Pages Function que repassa `/api/*` para `servidor/app.js` |
+| `migrations/` | Esquema do banco D1 |
+| `scripts/criar-usuario.mjs` | Gera o SQL do primeiro usuário do escritório |
+| `test/` | Testes da API (Vitest no runtime da Cloudflare) |
+
+```bash
+npm test                      # testes da API
+npm run sistema:migrar-local  # aplica as migrações no D1 local
+npm run sistema:dev           # site + API em http://localhost:8788
+```
+
+> No PowerShell 5.1, o `>` grava o arquivo em UTF-16 e o `wrangler d1 execute --file` pode não conseguir ler. Gere o `.sql` do primeiro usuário pelo Git Bash, ou use `| Out-File -Encoding utf8 usuario.sql`.
+
+> **O `database_id` do D1 no `wrangler.toml` é provisório (zeros).** Antes de
+> fazer merge na `main`, crie o banco real (`npx wrangler d1 create
+> atraseven-sistema`) e o bucket privado (`npx wrangler r2 bucket create
+> atraseven-sistema`) e troque o ID. Um deploy com o ID provisório falha e
+> derruba a publicação do site junto.
+
+Decisões que não devem ser desfeitas:
+
+| Onde | Regra | Por quê |
+|---|---|---|
+| `servidor/app.js` | Escrita só com `Origin` igual à do próprio site | Proteção contra CSRF, somada ao `SameSite=Strict` |
+| `servidor/app.js` | Cabeçalhos de segurança postos no código | O `_headers` do Pages não se aplica a respostas de Functions |
+| `servidor/rotas/fotos.js` | Tipo conferido pelos bytes, sem SVG | SVG executa script; o tipo declarado pelo navegador não é confiável |
+| `servidor/rotas/fotos.js` | Bucket `atraseven-sistema` privado, download só pela API | Fotos de equipamentos de clientes não podem ficar públicas |
+| `servidor/cripto.js` | PBKDF2 com 100 000 iterações | É o máximo que o Workers aceita |
+| `servidor/rotas/sessao.js` | PBKDF2 roda mesmo com e-mail inexistente | Tempo de resposta igual não revela quais e-mails existem |
+| `servidor/rotas/relatorios.js` | Checklist copiado na criação do relatório | Editar o modelo não pode mudar relatórios antigos |
+| `servidor/limites.js` | A tentativa é contada antes de verificar; login certo devolve a vaga do IP | Requisições simultâneas não furam o limite, e o escritório que sai por um IP só não se tranca |
+| `servidor/rotas/tablets.js` | Cada erro de ativação conta contra todos os códigos válidos (5 erros invalidam) | Torna o chute do código inviável. Efeito colateral aceito: qualquer pessoa pode invalidar os códigos pendentes errando 5 vezes; basta o escritório gerar outro código |
