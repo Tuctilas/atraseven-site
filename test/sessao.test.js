@@ -1,0 +1,116 @@
+import { env } from "cloudflare:test";
+import { describe, it, expect } from "vitest";
+import { BASE, chamar, cookieDe, criarUsuario, entrarEscritorio } from "./ajuda.js";
+import { onRequest } from "../functions/api/[[rota]].js";
+
+const login = (corpo, cabecalhos) => chamar("POST", "/api/escritorio/login", { corpo, cabecalhos });
+
+describe("login do escritório", () => {
+  it("entra com e-mail (sem diferenciar maiúsculas) e senha certos", async () => {
+    const u = await criarUsuario();
+    const { status, dados, res } = await login({ email: "ANA@atraseven.com.br", senha: u.senha });
+    expect(status).toBe(200);
+    expect(dados).toEqual({ papel: "escritorio", nome: "Ana Escritório" });
+    expect(res.headers.get("Set-Cookie")).toMatch(
+      /^atra_sessao=[0-9a-f]{64}; Path=\/; HttpOnly; Secure; SameSite=Strict; Max-Age=28800$/
+    );
+  });
+
+  it("senha errada e e-mail inexistente recebem a mesma resposta", async () => {
+    await criarUsuario();
+    const errada = await login({ email: "ana@atraseven.com.br", senha: "outra-senha-1" });
+    const inexistente = await login({ email: "ninguem@atraseven.com.br", senha: "outra-senha-1" });
+    expect(errada.status).toBe(401);
+    expect(inexistente.status).toBe(401);
+    expect(errada.dados).toEqual({ erro: "E-mail ou senha inválidos." });
+    expect(inexistente.dados).toEqual(errada.dados);
+  });
+
+  it("usuário desativado não entra", async () => {
+    const u = await criarUsuario({ ativo: false });
+    expect((await login({ email: u.email, senha: u.senha })).status).toBe(401);
+  });
+
+  it("bloqueia o IP após 5 falhas e libera depois de 15 minutos", async () => {
+    const u = await criarUsuario();
+    const ip = { "CF-Connecting-IP": "200.1.2.3" };
+    for (let i = 0; i < 5; i++) {
+      expect((await login({ email: u.email, senha: "errada-123456" }, ip)).status).toBe(401);
+    }
+    const bloqueado = await login({ email: u.email, senha: u.senha }, ip);
+    expect(bloqueado.status).toBe(429);
+    expect(bloqueado.dados.erro).toBe("Muitas tentativas. Aguarde 15 minutos e tente de novo.");
+
+    const ha16min = new Date(Date.now() - 16 * 60 * 1000).toISOString();
+    await env.DB.prepare("UPDATE tentativas SET janela_inicio = ?").bind(ha16min).run();
+    expect((await login({ email: u.email, senha: u.senha }, ip)).status).toBe(200);
+  });
+
+  it("bloqueia o e-mail após 5 falhas vindas de IPs diferentes", async () => {
+    const u = await criarUsuario();
+    for (let i = 0; i < 5; i++) {
+      await login({ email: u.email, senha: "errada-123456" }, { "CF-Connecting-IP": `10.0.0.${i}` });
+    }
+    expect((await login({ email: u.email, senha: u.senha }, { "CF-Connecting-IP": "10.0.0.99" })).status).toBe(429);
+  });
+});
+
+describe("sessão", () => {
+  it("sem cookie, /api/sessao responde 401 com codigo sem_sessao", async () => {
+    const { status, dados } = await chamar("GET", "/api/sessao");
+    expect(status).toBe(401);
+    expect(dados).toEqual({ erro: "Sessão expirada. Entre novamente.", codigo: "sem_sessao" });
+  });
+
+  it("com cookie, devolve o papel e renova o cookie", async () => {
+    const { cookie } = await entrarEscritorio();
+    const { status, dados, res } = await chamar("GET", "/api/sessao", { cookie });
+    expect(status).toBe(200);
+    expect(dados).toEqual({ papel: "escritorio", nome: "Ana Escritório" });
+    expect(cookieDe(res)).toBe(cookie);
+  });
+
+  it("sessão expirada é recusada", async () => {
+    const { cookie } = await entrarEscritorio();
+    await env.DB.prepare("UPDATE sessoes SET expira_em = ?").bind(new Date(Date.now() - 1000).toISOString()).run();
+    expect((await chamar("GET", "/api/sessao", { cookie })).status).toBe(401);
+  });
+
+  it("logout apaga a sessão e o cookie", async () => {
+    const { cookie } = await entrarEscritorio();
+    const { status, res } = await chamar("POST", "/api/escritorio/logout", { cookie });
+    expect(status).toBe(200);
+    expect(res.headers.get("Set-Cookie")).toContain("Max-Age=0");
+    expect((await chamar("GET", "/api/sessao", { cookie })).status).toBe(401);
+  });
+});
+
+describe("proteções gerais", () => {
+  it("escrita com Origin de outro site é recusada (CSRF)", async () => {
+    const u = await criarUsuario();
+    const { status, dados } = await login({ email: u.email, senha: u.senha }, { Origin: "https://malicioso.example" });
+    expect(status).toBe(403);
+    expect(dados).toEqual({ erro: "Origem não permitida." });
+  });
+
+  it("rota inexistente é 404 e método errado é 405, ambos em JSON", async () => {
+    expect(await chamar("GET", "/api/nada")).toMatchObject({ status: 404, dados: { erro: "Não encontrado." } });
+    expect(await chamar("PUT", "/api/sessao")).toMatchObject({ status: 405, dados: { erro: "Método não permitido." } });
+  });
+
+  it("corpo inválido é 400", async () => {
+    expect((await chamar("POST", "/api/escritorio/login", { corpo: "{quebrado" })).status).toBe(400);
+  });
+
+  it("toda resposta tem no-store, nosniff e noindex", async () => {
+    const { res } = await chamar("GET", "/api/sessao");
+    expect(res.headers.get("Cache-Control")).toBe("no-store");
+    expect(res.headers.get("X-Content-Type-Options")).toBe("nosniff");
+    expect(res.headers.get("X-Robots-Tag")).toBe("noindex, nofollow");
+  });
+
+  it("a Pages Function repassa para o servidor", async () => {
+    const res = await onRequest({ request: new Request(`${BASE}/api/sessao`), env });
+    expect(res.status).toBe(401);
+  });
+});

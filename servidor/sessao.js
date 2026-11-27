@@ -1,0 +1,70 @@
+/**
+ * sessao.js | Sessões do escritório (8 h) e dos tablets (365 dias), ambas
+ * deslizantes. O cookie leva um token aleatório; o banco guarda só o
+ * SHA-256 dele.
+ */
+import { gerarToken, sha256Hex } from "./cripto.js";
+import { agoraIso, daquiA } from "./http.js";
+
+export const NOME_COOKIE = "atra_sessao";
+export const DURACAO_MS = {
+  escritorio: 8 * 60 * 60 * 1000,
+  tablet: 365 * 24 * 60 * 60 * 1000,
+};
+
+export function cookieSessao(token, tipo) {
+  const maxAge = Math.floor(DURACAO_MS[tipo] / 1000);
+  return `${NOME_COOKIE}=${token}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=${maxAge}`;
+}
+
+export const COOKIE_APAGAR = `${NOME_COOKIE}=; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=0`;
+
+export function lerToken(request) {
+  const cabecalho = request.headers.get("Cookie") || "";
+  for (const parte of cabecalho.split(";")) {
+    const [nome, ...resto] = parte.trim().split("=");
+    if (nome !== NOME_COOKIE) continue;
+    const valor = resto.join("=");
+    return /^[0-9a-f]{64}$/.test(valor) ? valor : null;
+  }
+  return null;
+}
+
+export async function criarSessao(env, tipo, refId) {
+  const token = gerarToken();
+  await env.DB.prepare("INSERT INTO sessoes (tipo, ref_id, token_hash, expira_em, criado_em) VALUES (?, ?, ?, ?, ?)")
+    .bind(tipo, refId, await sha256Hex(token), daquiA(DURACAO_MS[tipo]), agoraIso())
+    .run();
+  return token;
+}
+
+/** Devolve a sessão válida (e renova a validade) ou null. */
+export async function carregarSessao(env, request) {
+  const token = lerToken(request);
+  if (!token) return null;
+  const agora = agoraIso();
+  const sessao = await env.DB.prepare("SELECT id, tipo, ref_id FROM sessoes WHERE token_hash = ? AND expira_em > ?")
+    .bind(await sha256Hex(token), agora)
+    .first();
+  if (!sessao) return null;
+
+  const dono =
+    sessao.tipo === "escritorio"
+      ? await env.DB.prepare("SELECT nome FROM usuarios_escritorio WHERE id = ? AND ativo = 1").bind(sessao.ref_id).first()
+      : await env.DB.prepare("SELECT nome FROM tablets WHERE id = ? AND revogado_em IS NULL").bind(sessao.ref_id).first();
+  if (!dono) return null;
+
+  const renovacoes = [
+    env.DB.prepare("UPDATE sessoes SET expira_em = ? WHERE id = ?").bind(daquiA(DURACAO_MS[sessao.tipo]), sessao.id),
+  ];
+  if (sessao.tipo === "tablet") {
+    renovacoes.push(env.DB.prepare("UPDATE tablets SET ultimo_uso_em = ? WHERE id = ?").bind(agora, sessao.ref_id));
+  }
+  await env.DB.batch(renovacoes);
+
+  return { id: sessao.id, tipo: sessao.tipo, refId: sessao.ref_id, nome: dono.nome, token };
+}
+
+export async function encerrarSessao(env, sessaoId) {
+  await env.DB.prepare("DELETE FROM sessoes WHERE id = ?").bind(sessaoId).run();
+}
