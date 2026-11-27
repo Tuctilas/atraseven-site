@@ -6,7 +6,10 @@
   "scripts": {
     "build": "node build.mjs",
     "start": "node js/api-example.js",
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "sistema:dev": "wrangler pages dev public --port 8788",
+    "sistema:migrar-local": "wrangler d1 migrations apply atraseven-sistema --local"
   },
   "keywords": [],
   "author": "",
@@ -22,5 +25,10 @@
     "jsonwebtoken": "^9.0.3",
     "multer": "^2.2.0",
     "nodemailer": "^9.0.3"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-plugin": "1.10.0",
+    "vitest": "5.1.2",
+    "wrangler": "4.169.0"
   }
 }

@@ -8,3 +8,23 @@
 name = "atraseven-site"
 pages_build_output_dir = "./public"
 compatibility_date = "2026-07-30"
+# Necessário para as Pages Functions do sistema (/api). Não afeta o site
+# estático.
+compatibility_flags = ["nodejs_compat"]
+
+# ── Sistema de relatórios (/sistema e /api) ─────────────────────────────
+# Banco D1. O database_id abaixo é PROVISÓRIO (zeros): serve só para
+# desenvolvimento local e testes. Antes de qualquer merge na main ele
+# precisa ser trocado pelo ID real (`wrangler d1 create atraseven-sistema`),
+# senão o deploy do Pages falha e derruba a publicação do site junto.
+[[d1_databases]]
+binding = "DB"
+database_name = "atraseven-sistema"
+database_id = "00000000-0000-0000-0000-000000000000"
+migrations_dir = "migrations"
+
+# Fotos dos relatórios. Bucket PRIVADO, separado do bucket público do site:
+# as fotos só saem pela API, para quem estiver logado.
+[[r2_buckets]]
+binding = "FOTOS"
+bucket_name = "atraseven-sistema"
