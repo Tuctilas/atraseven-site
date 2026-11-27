@@ -11,5 +11,8 @@ import { registrar as tipos } from "./tipos.js";
 import { registrar as relatorios } from "./relatorios.js";
 import { registrar as preenchimento } from "./preenchimento.js";
 import { registrar as fotos } from "./fotos.js";
+import { registrar as ciclo } from "./ciclo.js";
 
-export const registradores = [sessao, tablets, usuarios, tecnicos, clientes, equipamentos, tipos, relatorios, preenchimento, fotos];
+export const registradores = [
+  sessao, tablets, usuarios, tecnicos, clientes, equipamentos, tipos, relatorios, preenchimento, fotos, ciclo,
+];
