@@ -1,0 +1,38 @@
+/**
+ * roteador.js | Roteador mínimo: padrões com :parametro, testados na ordem
+ * de registro. Cada rota declara os papéis que podem usá-la.
+ */
+
+export function criarRoteador() {
+  const rotas = [];
+
+  /**
+   * @param {string} metodo  "GET" | "POST" | "PUT" | "PATCH" | "DELETE"
+   * @param {string} padrao  ex.: "/api/relatorios/:id/itens/:item_id"
+   * @param {"publico" | string[]} papeis  "publico" ou ["escritorio", "tablet"]
+   * @param {(ctx) => Promise<Response>} handler
+   */
+  function add(metodo, padrao, papeis, handler) {
+    const nomes = [];
+    const fonte = padrao.replace(/:(\w+)/g, (_, nome) => {
+      nomes.push(nome);
+      return "([^/]+)";
+    });
+    rotas.push({ metodo, re: new RegExp(`^${fonte}$`), nomes, papeis, handler });
+  }
+
+  function achar(metodo, caminho) {
+    let caminhoExiste = false;
+    for (const rota of rotas) {
+      const m = caminho.match(rota.re);
+      if (!m) continue;
+      caminhoExiste = true;
+      if (rota.metodo !== metodo) continue;
+      const params = Object.fromEntries(rota.nomes.map((nome, i) => [nome, decodeURIComponent(m[i + 1])]));
+      return { rota, params };
+    }
+    return { rota: null, metodoErrado: caminhoExiste };
+  }
+
+  return { add, achar };
+}
