@@ -7,5 +7,6 @@ import { registrar as usuarios } from "./usuarios.js";
 import { registrar as tecnicos } from "./tecnicos.js";
 import { registrar as clientes } from "./clientes.js";
 import { registrar as equipamentos } from "./equipamentos.js";
+import { registrar as tipos } from "./tipos.js";
 
-export const registradores = [sessao, tablets, usuarios, tecnicos, clientes, equipamentos];
+export const registradores = [sessao, tablets, usuarios, tecnicos, clientes, equipamentos, tipos];
