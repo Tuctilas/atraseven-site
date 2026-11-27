@@ -1,0 +1,83 @@
+/**
+ * rotas/tablets.js | Autorização de tablets: o escritório gera um código
+ * de 6 dígitos (10 min, uso único) e o tablet troca o código por uma
+ * credencial de longa duração, que o escritório pode revogar.
+ */
+import { json, lerJson, ErroHttp, agoraIso, daquiA, ipDe } from "../http.js";
+import { texto, idDaRota } from "../validar.js";
+import { gerarCodigo6, sha256Hex } from "../cripto.js";
+import { criarSessao, cookieSessao } from "../sessao.js";
+import { estaBloqueado, registrarTentativa } from "../limites.js";
+import { primeiroOu404 } from "../db.js";
+
+const DEZ_MIN = 10 * 60 * 1000;
+const UMA_HORA = 60 * 60 * 1000;
+const MAX_TENTATIVAS_IP = 10;
+const MAX_ERROS_CODIGO = 5;
+const CODIGO_INVALIDO = "Código inválido ou expirado. Peça um novo código ao escritório.";
+
+export function registrar(add) {
+  add("POST", "/api/tablets/codigo", ["escritorio"], async ({ request, env }) => {
+    const nome = texto(await lerJson(request), "nome", { obrigatorio: true, max: 60 });
+    const codigo = gerarCodigo6();
+    const expiraEm = daquiA(DEZ_MIN);
+    await env.DB.prepare("INSERT INTO codigos_ativacao (nome, codigo_hash, expira_em, criado_em) VALUES (?, ?, ?, ?)")
+      .bind(nome, await sha256Hex(codigo), expiraEm, agoraIso())
+      .run();
+    return json({ codigo, expira_em: expiraEm }, 201);
+  });
+
+  add("POST", "/api/tablets/ativar", "publico", async ({ request, env }) => {
+    const chave = `ativar-ip:${ipDe(request)}`;
+    if (await estaBloqueado(env, chave, MAX_TENTATIVAS_IP, UMA_HORA)) {
+      throw new ErroHttp(429, "Muitas tentativas. Aguarde uma hora e tente de novo.");
+    }
+    await registrarTentativa(env, chave, UMA_HORA);
+
+    const dados = await lerJson(request);
+    const codigo = typeof dados.codigo === "string" ? dados.codigo.trim() : "";
+    const agora = agoraIso();
+    const achado = /^\d{6}$/.test(codigo)
+      ? await env.DB.prepare(
+          "SELECT id, nome FROM codigos_ativacao WHERE codigo_hash = ? AND usado_em IS NULL AND expira_em > ? AND tentativas_erradas < ?"
+        ).bind(await sha256Hex(codigo), agora, MAX_ERROS_CODIGO).first()
+      : null;
+
+    if (!achado) {
+      // Cada erro conta contra TODOS os códigos válidos no momento: com 5
+      // erros eles deixam de valer, o que torna o chute inviável.
+      await env.DB.prepare("UPDATE codigos_ativacao SET tentativas_erradas = tentativas_erradas + 1 WHERE usado_em IS NULL AND expira_em > ?")
+        .bind(agora)
+        .run();
+      throw new ErroHttp(400, CODIGO_INVALIDO);
+    }
+
+    const marcado = await env.DB.prepare("UPDATE codigos_ativacao SET usado_em = ? WHERE id = ? AND usado_em IS NULL")
+      .bind(agora, achado.id)
+      .run();
+    if (marcado.meta.changes !== 1) throw new ErroHttp(400, CODIGO_INVALIDO);
+
+    const tablet = await env.DB.prepare("INSERT INTO tablets (nome, criado_em, ultimo_uso_em) VALUES (?, ?, ?) RETURNING id")
+      .bind(achado.nome, agora, agora)
+      .first();
+    const token = await criarSessao(env, "tablet", tablet.id);
+    return json({ papel: "tablet", nome: achado.nome }, 201, { "Set-Cookie": cookieSessao(token, "tablet") });
+  });
+
+  add("GET", "/api/tablets", ["escritorio"], async ({ env }) => {
+    const { results } = await env.DB.prepare(
+      "SELECT id, nome, criado_em, ultimo_uso_em, revogado_em FROM tablets ORDER BY revogado_em IS NOT NULL, nome, id"
+    ).all();
+    return json(results);
+  });
+
+  add("POST", "/api/tablets/:id/revogar", ["escritorio"], async ({ env, params }) => {
+    const id = idDaRota(params.id);
+    await primeiroOu404(env, "SELECT id FROM tablets WHERE id = ?", [id], "Tablet não encontrado.");
+    await env.DB.batch([
+      env.DB.prepare("UPDATE tablets SET revogado_em = ? WHERE id = ? AND revogado_em IS NULL").bind(agoraIso(), id),
+      env.DB.prepare("DELETE FROM sessoes WHERE tipo = 'tablet' AND ref_id = ?").bind(id),
+    ]);
+    return json({ ok: true });
+  });
+}
