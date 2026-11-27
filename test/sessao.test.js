@@ -53,6 +53,29 @@ describe("login do escritório", () => {
     }
     expect((await login({ email: u.email, senha: u.senha }, { "CF-Connecting-IP": "10.0.0.99" })).status).toBe(429);
   });
+
+  it("tentativas simultâneas não furam o limite", async () => {
+    const u = await criarUsuario();
+    const ip = { "CF-Connecting-IP": "200.9.9.9" };
+    const respostas = await Promise.all(
+      Array.from({ length: 8 }, () => login({ email: u.email, senha: "errada-123456" }, ip))
+    );
+    const statuses = respostas.map((r) => r.status);
+    expect(statuses.filter((s) => s === 401)).toHaveLength(5);
+    expect(statuses.filter((s) => s === 429)).toHaveLength(3);
+  });
+
+  it("login certo não gasta a cota do IP", async () => {
+    const u = await criarUsuario();
+    const ip = { "CF-Connecting-IP": "200.8.8.8" };
+    for (let i = 0; i < 4; i++) {
+      expect((await login({ email: u.email, senha: "errada-123456" }, ip)).status).toBe(401);
+    }
+    for (let i = 0; i < 3; i++) {
+      expect((await login({ email: u.email, senha: u.senha }, ip)).status).toBe(200);
+    }
+    expect((await login({ email: u.email, senha: "errada-123456" }, ip)).status).toBe(401);
+  });
 });
 
 describe("sessão", () => {

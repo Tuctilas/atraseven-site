@@ -7,7 +7,7 @@ import { json, lerJson, ErroHttp, agoraIso, daquiA, ipDe } from "../http.js";
 import { texto, idDaRota } from "../validar.js";
 import { gerarCodigo6, sha256Hex } from "../cripto.js";
 import { criarSessao, cookieSessao } from "../sessao.js";
-import { estaBloqueado, registrarTentativa } from "../limites.js";
+import { registrarTentativa } from "../limites.js";
 import { primeiroOu404 } from "../db.js";
 
 const DEZ_MIN = 10 * 60 * 1000;
@@ -28,29 +28,29 @@ export function registrar(add) {
   });
 
   add("POST", "/api/tablets/ativar", "publico", async ({ request, env }) => {
+    // Ordem: 1) conta a tentativa do IP; 2) se é código de 6 dígitos, conta
+    // ela contra TODOS os códigos válidos no momento (inclusive quando é o
+    // certo); 3) só então procura o código. Assim, chutes simultâneos não
+    // passam pelo limite juntos, e com 5 tentativas o código deixa de valer.
     const chave = `ativar-ip:${ipDe(request)}`;
-    if (await estaBloqueado(env, chave, MAX_TENTATIVAS_IP, UMA_HORA)) {
+    const nIp = await registrarTentativa(env, chave, UMA_HORA);
+    if (nIp > MAX_TENTATIVAS_IP) {
       throw new ErroHttp(429, "Muitas tentativas. Aguarde uma hora e tente de novo.");
     }
-    await registrarTentativa(env, chave, UMA_HORA);
 
     const dados = await lerJson(request);
     const codigo = typeof dados.codigo === "string" ? dados.codigo.trim() : "";
     const agora = agoraIso();
-    const achado = /^\d{6}$/.test(codigo)
-      ? await env.DB.prepare(
-          "SELECT id, nome FROM codigos_ativacao WHERE codigo_hash = ? AND usado_em IS NULL AND expira_em > ? AND tentativas_erradas < ?"
-        ).bind(await sha256Hex(codigo), agora, MAX_ERROS_CODIGO).first()
-      : null;
+    if (!/^\d{6}$/.test(codigo)) throw new ErroHttp(400, CODIGO_INVALIDO);
 
-    if (!achado) {
-      // Cada erro conta contra TODOS os códigos válidos no momento: com 5
-      // erros eles deixam de valer, o que torna o chute inviável.
-      await env.DB.prepare("UPDATE codigos_ativacao SET tentativas_erradas = tentativas_erradas + 1 WHERE usado_em IS NULL AND expira_em > ?")
-        .bind(agora)
-        .run();
-      throw new ErroHttp(400, CODIGO_INVALIDO);
-    }
+    await env.DB.prepare("UPDATE codigos_ativacao SET tentativas_erradas = tentativas_erradas + 1 WHERE usado_em IS NULL AND expira_em > ?")
+      .bind(agora)
+      .run();
+    const achado = await env.DB.prepare(
+      "SELECT id, nome FROM codigos_ativacao WHERE codigo_hash = ? AND usado_em IS NULL AND expira_em > ? AND tentativas_erradas <= ?"
+    ).bind(await sha256Hex(codigo), agora, MAX_ERROS_CODIGO).first();
+
+    if (!achado) throw new ErroHttp(400, CODIGO_INVALIDO);
 
     const marcado = await env.DB.prepare("UPDATE codigos_ativacao SET usado_em = ? WHERE id = ? AND usado_em IS NULL")
       .bind(agora, achado.id)

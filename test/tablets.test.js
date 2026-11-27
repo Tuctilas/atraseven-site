@@ -72,6 +72,22 @@ describe("ativação", () => {
     expect(r.status).toBe(429);
     expect(r.dados.erro).toBe("Muitas tentativas. Aguarde uma hora e tente de novo.");
   });
+
+  it("tentativas simultâneas respeitam o limite por IP", async () => {
+    const respostas = await Promise.all(Array.from({ length: 12 }, () => ativar("123", "9.8.7.6")));
+    const statuses = respostas.map((r) => r.status);
+    expect(statuses.filter((s) => s === 400)).toHaveLength(10);
+    expect(statuses.filter((s) => s === 429)).toHaveLength(2);
+  });
+
+  it("erros simultâneos invalidam o código", async () => {
+    const { cookie } = await entrarEscritorio();
+    const { dados: c } = await gerar(cookie);
+    const errado = c.codigo === "000000" ? "111111" : "000000";
+    const respostas = await Promise.all(Array.from({ length: 5 }, (_, i) => ativar(errado, `10.1.1.${i}`)));
+    expect(respostas.every((r) => r.status === 400)).toBe(true);
+    expect((await ativar(c.codigo, "10.1.1.50")).status).toBe(400);
+  });
 });
 
 describe("gestão de tablets", () => {

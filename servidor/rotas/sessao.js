@@ -5,7 +5,7 @@ import { json, lerJson, ErroHttp, ipDe } from "../http.js";
 import { texto } from "../validar.js";
 import { conferirSenha, derivar } from "../cripto.js";
 import { criarSessao, cookieSessao, encerrarSessao, COOKIE_APAGAR } from "../sessao.js";
-import { estaBloqueado, registrarTentativa, limparTentativas } from "../limites.js";
+import { registrarTentativa, desfazerTentativa, limparTentativas } from "../limites.js";
 
 const QUINZE_MIN = 15 * 60 * 1000;
 const MAX_FALHAS = 5;
@@ -21,7 +21,11 @@ export function registrar(add) {
     const chaveIp = `login-ip:${ipDe(request)}`;
     const chaveEmail = `login-email:${email}`;
 
-    if ((await estaBloqueado(env, chaveIp, MAX_FALHAS, QUINZE_MIN)) || (await estaBloqueado(env, chaveEmail, MAX_FALHAS, QUINZE_MIN))) {
+    // Conta a tentativa antes de verificar: chutes simultâneos não passam
+    // pelo limite juntos. Acima do máximo, nem a senha é conferida.
+    const nIp = await registrarTentativa(env, chaveIp, QUINZE_MIN);
+    const nEmail = await registrarTentativa(env, chaveEmail, QUINZE_MIN);
+    if (nIp > MAX_FALHAS || nEmail > MAX_FALHAS) {
       throw new ErroHttp(429, "Muitas tentativas. Aguarde 15 minutos e tente de novo.");
     }
 
@@ -33,13 +37,11 @@ export function registrar(add) {
     if (usuario) ok = await conferirSenha(senha, usuario.senha_hash, usuario.senha_salt);
     else await derivar(senha, SALT_DESCARTAVEL);
 
-    if (!ok) {
-      await registrarTentativa(env, chaveIp, QUINZE_MIN);
-      await registrarTentativa(env, chaveEmail, QUINZE_MIN);
-      throw new ErroHttp(401, "E-mail ou senha inválidos.");
-    }
+    if (!ok) throw new ErroHttp(401, "E-mail ou senha inválidos.");
 
+    // Login certo não gasta a cota compartilhada do IP do escritório.
     await limparTentativas(env, chaveEmail);
+    await desfazerTentativa(env, chaveIp);
     const token = await criarSessao(env, "escritorio", usuario.id);
     return json({ papel: "escritorio", nome: usuario.nome }, 200, { "Set-Cookie": cookieSessao(token, "escritorio") });
   });
