@@ -26,9 +26,14 @@ export function criarRoteador() {
     for (const rota of rotas) {
       const m = caminho.match(rota.re);
       if (!m) continue;
+      let params;
+      try {
+        params = Object.fromEntries(rota.nomes.map((nome, i) => [nome, decodeURIComponent(m[i + 1])]));
+      } catch {
+        continue; // parâmetro com %-encoding inválido: esta rota não casa
+      }
       caminhoExiste = true;
       if (rota.metodo !== metodo) continue;
-      const params = Object.fromEntries(rota.nomes.map((nome, i) => [nome, decodeURIComponent(m[i + 1])]));
       return { rota, params };
     }
     return { rota: null, metodoErrado: caminhoExiste };

@@ -73,6 +73,9 @@ describe("validar", () => {
     expect(idDaRota("12")).toBe(12);
     expect(motivo(() => idDaRota("abc")).status).toBe(404);
     expect(motivo(() => idDaRota("0")).status).toBe(404);
+    for (const ruim of ["1e2", "0x10", " 12 ", "+5"]) {
+      expect(motivo(() => idDaRota(ruim)).status).toBe(404);
+    }
   });
 
   it("exigirAlgo e presente", () => {
@@ -103,6 +106,10 @@ describe("roteador", () => {
   it("distingue caminho inexistente de método errado", () => {
     expect(r.achar("GET", "/api/nada")).toEqual({ rota: null, metodoErrado: false });
     expect(r.achar("DELETE", "/api/coisas/7")).toEqual({ rota: null, metodoErrado: true });
+  });
+
+  it("parâmetro malformado não derruba o roteador e vira 404", () => {
+    expect(r.achar("GET", "/api/coisas/%E0%A4%A")).toEqual({ rota: null, metodoErrado: false });
   });
 });
 

@@ -82,9 +82,8 @@ export function dataIso(dados, campo, { obrigatorio = false } = {}) {
 
 /** Parâmetro :id da URL. Qualquer coisa que não seja inteiro positivo é 404. */
 export function idDaRota(valor) {
-  const n = Number(valor);
-  if (!Number.isInteger(n) || n < 1) throw new ErroHttp(404, "Não encontrado.");
-  return n;
+  if (!/^[1-9]\d{0,9}$/.test(String(valor))) throw new ErroHttp(404, "Não encontrado.");
+  return Number(valor);
 }
 
 export function exigirAlgo(valores) {
