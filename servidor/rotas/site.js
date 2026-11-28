@@ -1,16 +1,26 @@
 /**
  * rotas/site.js | Conteúdo do site institucional: leitura pública (o site
- * busca ao abrir a página) e edição pelo admin, com histórico e restauração.
+ * busca ao abrir a página) e edição pelo admin, com histórico e restauração, e o envio das fotos (servidor/site-fotos.js).
  */
 import { json, lerJson, ErroHttp, etagConfere } from "../http.js";
 import { idDaRota, erroCampo } from "../validar.js";
 import { normalizarConteudo, paraSite, errosDoContato } from "../site-conteudo.js";
+import { receberFoto, limparFotosOrfas } from "../site-fotos.js";
 import { versaoAtual, versaoPorId, gravarVersao, listarVersoes } from "../site-versoes.js";
 
 /** A versão que a tela carregou (id): é o que permite recusar quem publica por cima de outra pessoa. */
 function baseDe(dados) {
   if (!Number.isInteger(dados.base) || dados.base < 1) throw erroCampo("base", "obrigatório");
   return dados.base;
+}
+
+/** A limpeza não desfaz uma publicação que já deu certo: se falhar, só fica no log. */
+async function limparSemFalhar(env) {
+  try {
+    await limparFotosOrfas(env);
+  } catch (erro) {
+    console.error("[site] limpeza das fotos falhou:", erro?.name, erro?.message);
+  }
 }
 
 export function registrar(add) {
@@ -32,8 +42,11 @@ export function registrar(add) {
     const erros = errosDoContato(conteudo.contato);
     if (erros) throw new ErroHttp(400, "Dados inválidos.", { campos: erros });
     const nova = await gravarVersao(env, { base, conteudo: normalizarConteudo(conteudo), origem: "edicao", usuarioId: sessao.refId });
+    await limparSemFalhar(env);
     return json(nova);
   });
+
+  add("POST", "/api/site/fotos", ["admin"], ({ request, env }) => receberFoto(request, env));
 
   add("GET", "/api/site/versoes", ["admin"], async ({ env }) => json(await listarVersoes(env)));
 
@@ -42,6 +55,7 @@ export function registrar(add) {
     const base = baseDe(await lerJson(request));
     const escolhida = await versaoPorId(env, id);
     const nova = await gravarVersao(env, { base, conteudo: normalizarConteudo(escolhida.conteudo), origem: "restauracao", usuarioId: sessao.refId });
+    await limparSemFalhar(env);
     return json(nova);
   });
 }

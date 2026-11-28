@@ -48,6 +48,9 @@ describe("upload", () => {
     expect(svg.dados.erro).toBe("Formato não aceito. Envie JPEG, PNG ou WebP.");
     expect((await enviar(PNG, "image/jpeg")).status).toBe(415);
     expect((await enviar(SVG, "image/jpeg")).status).toBe(415);
+    // GIF é imagem de verdade, mas os relatórios aceitam só JPEG, PNG e WebP.
+    const gif = new TextEncoder().encode("GIF89a\u0001\u0000\u0001\u0000");
+    expect((await enviar(gif, "image/gif")).status).toBe(415);
   });
 
   it("recusa foto acima de 5 MB", async () => {

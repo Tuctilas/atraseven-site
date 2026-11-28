@@ -6,6 +6,7 @@
 import { json, ErroHttp, lerJson, agoraIso } from "../http.js";
 import { texto, opcao, idDaRota, erroCampo, exigirAlgo, presente, idLocal } from "../validar.js";
 import { stmtAtualizar, primeiroOu404, jaGravado } from "../db.js";
+import { tipoPelosBytes } from "../imagem.js";
 import { relatorioEditavel, tocar, CONSULTA_FOTOS, urlFoto } from "../relatorio-base.js";
 
 const EXTENSAO = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" };
@@ -13,14 +14,6 @@ const ETAPAS = ["chegada", "desmontagem", "dano", "montagem", "outro"];
 const MAX_BYTES = 5 * 1024 * 1024;
 const MAX_FOTOS = 60;
 const FORMATO_NAO_ACEITO = "Formato não aceito. Envie JPEG, PNG ou WebP.";
-
-function tipoPelosBytes(b) {
-  if (b.length >= 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return "image/jpeg";
-  if (b.length >= 8 && b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47) return "image/png";
-  const ascii = (ini, fim) => String.fromCharCode(...b.slice(ini, fim));
-  if (b.length >= 12 && ascii(0, 4) === "RIFF" && ascii(8, 12) === "WEBP") return "image/webp";
-  return null;
-}
 
 async function fotoOu404(env, id) {
   return primeiroOu404(env, "SELECT id, relatorio_id, r2_chave, mime FROM fotos WHERE id = ?", [id], "Foto não encontrada.");
@@ -58,7 +51,8 @@ export function registrar(add) {
 
     const bytes = new Uint8Array(await arquivo.arrayBuffer());
     const mime = tipoPelosBytes(bytes);
-    if (!mime || mime !== arquivo.type) throw new ErroHttp(415, FORMATO_NAO_ACEITO);
+    // Os relatórios aceitam só JPEG, PNG e WebP, e o tipo declarado tem de bater com o conteúdo.
+    if (!mime || !EXTENSAO[mime] || mime !== arquivo.type) throw new ErroHttp(415, FORMATO_NAO_ACEITO);
 
     const { n } = await env.DB.prepare("SELECT COUNT(*) AS n FROM fotos WHERE relatorio_id = ?").bind(id).first();
     if (n >= MAX_FOTOS) throw new ErroHttp(409, "Limite de 60 fotos por relatório.", { codigo: "limite_fotos" });

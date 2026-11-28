@@ -58,6 +58,7 @@ const ROTAS = [
   ["POST", "/api/relatorios/1/reabrir", E],
   ["GET", "/api/site/admin", A],
   ["PUT", "/api/site/admin", A],
+  ["POST", "/api/site/fotos", A],
   ["GET", "/api/site/versoes", A],
   ["POST", "/api/site/versoes/1/restaurar", A],
 ];

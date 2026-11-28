@@ -61,7 +61,7 @@ Todo erro é JSON:
 | 409 | `site_alterado` | Outra pessoa publicou o site depois que a tela carregou: recarregar |
 | 409 | `nome_em_uso` | Já existe tipo de redutor com o nome |
 | 413 | — | Foto acima de 5 MB |
-| 415 | — | Foto que não é JPEG, PNG ou WebP |
+| 415 | — | Foto que não é JPEG, PNG ou WebP (no site, também GIF e AVIF) |
 | 422 | `incompleto` | Envio com itens faltando; `faltando` lista cada um |
 | 429 | `muitas_tentativas` | Limite de login ou de ativação |
 | 500 | — | Erro interno; pode reenviar |
@@ -236,6 +236,7 @@ leitura, o `content.json` antigo (do Render) é importado sozinho.
 | `GET /api/site/conteudo` | público | — | `{ contato, apresentacao, servicos }`, com `ETag` da versão e `Cache-Control: no-cache`; `304` se o `If-None-Match` bater |
 | `GET /api/site/admin` | A | — | a versão no ar: `{ id, conteudo, origem, salvo_em, salvo_por_nome }` |
 | `PUT /api/site/admin` | A | `{ base, conteudo }` (`base`: o `id` que a tela carregou) | a versão nova, no mesmo formato · `400` (`campos.email`, `campos.base` ou `campos.conteudo`) · `409 site_alterado` |
+| `POST /api/site/fotos` | A | multipart, campo `foto` (até 5 MB) | `201 { url: "/fotos/<arquivo>" }` · `400` · `413` · `415` |
 | `GET /api/site/versoes` | A | — | `[{ id, origem, salvo_em, salvo_por_nome, mudancas }]`, da mais nova; `mudancas`: `["Contato", "Apresentação", "Serviço 3"]` |
 | `POST /api/site/versoes/:id/restaurar` | A | `{ base }` | a versão nova, cópia da escolhida (`origem: "restauracao"`) · `404` · `409 site_alterado` |
 
@@ -243,3 +244,12 @@ leitura, o `content.json` antigo (do Render) é importado sozinho.
 - **foto**: `{ url: "/fotos/<arquivo>", legenda, posicao }`. `posicao` é o enquadramento (`"50% 50%"`, de `0%` a `100%` nos dois eixos).
 - Normalização no servidor: até 10 fotos na apresentação e 2 por serviço; legenda de até 140 caracteres, numa linha; `url` fora de `/fotos/<arquivo>` é descartada; contato com campo vazio volta ao padrão, WhatsApp fica só com dígitos e LinkedIn sem `https://`. E-mail em formato errado: `400`.
 - `origem`: `importacao` (do site antigo), `edicao` ou `restauracao`. `salvo_por_nome` é `null` na importação.
+
+**Fotos do site** saem do próprio site, fora da `/api`: `GET /fotos/<arquivo>`
+(público) responde com o tipo da imagem, `Cache-Control: public,
+max-age=31536000, immutable`, `ETag` e `nosniff` (`304` com o mesmo `ETag`;
+`404` se não existir). No envio, o tipo é conferido pelos primeiros bytes
+(JPEG, PNG, WebP, GIF ou AVIF), e o nome é gerado pelo servidor. A foto só
+aparece no site depois de publicada. Depois de cada publicação ou
+restauração, o servidor apaga as fotos que nenhuma versão guardada usa e que
+foram enviadas há mais de 24 h.
