@@ -2,6 +2,7 @@
  * rotas/index.js | Todos os registradores de rota, na ordem de registro.
  */
 import { registrar as sessao } from "./sessao.js";
+import { registrar as senha } from "./senha.js";
 import { registrar as tablets } from "./tablets.js";
 import { registrar as usuarios } from "./usuarios.js";
 import { registrar as tecnicos } from "./tecnicos.js";
@@ -15,5 +16,5 @@ import { registrar as ciclo } from "./ciclo.js";
 import { registrar as site } from "./site.js";
 
 export const registradores = [
-  sessao, tablets, usuarios, tecnicos, clientes, equipamentos, tipos, relatorios, preenchimento, fotos, ciclo, site,
+  sessao, senha, tablets, usuarios, tecnicos, clientes, equipamentos, tipos, relatorios, preenchimento, fotos, ciclo, site,
 ];

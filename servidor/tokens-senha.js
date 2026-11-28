@@ -1,0 +1,87 @@
+/**
+ * tokens-senha.js | Links de "criar senha": o convite (72 h) e o "Esqueci
+ * minha senha" (1 h). O link leva o token só depois do # (não vai ao
+ * servidor nem aos logs); o banco guarda só o SHA-256 dele, como nas
+ * sessões. Cada token vale uma vez, só até vencer e só para usuário ativo.
+ */
+import { gerarToken, sha256Hex } from "./cripto.js";
+import { agoraIso, daquiA } from "./http.js";
+import { enviarEmail } from "./email.js";
+
+const HORA_MS = 60 * 60 * 1000;
+const VALIDADE_MS = { convite: 72 * HORA_MS, redefinicao: HORA_MS };
+
+/** Textos dos e-mails (texto simples, só com o nome e o link). */
+const EMAILS = {
+  convite: (nome, link) => ({
+    assunto: "Seu acesso ao sistema da ATRA SEVEN",
+    texto:
+      `Olá, ${nome}.\n\nVocê foi convidado para o sistema de relatórios da ATRA SEVEN. ` +
+      `Para criar sua senha, abra o link abaixo (vale por 72 horas):\n\n${link}\n\n` +
+      "Se você não esperava este e-mail, pode ignorá-lo.",
+  }),
+  redefinicao: (nome, link) => ({
+    assunto: "Criar uma senha nova",
+    texto:
+      `Olá, ${nome}.\n\nRecebemos um pedido para criar uma senha nova no sistema da ATRA SEVEN. ` +
+      `Abra o link abaixo (vale por 1 hora):\n\n${link}\n\n` +
+      "Se não foi você, ignore este e-mail: sua senha atual continua valendo.",
+  }),
+};
+
+/**
+ * Cria o token e devolve o valor dele (no banco fica só o hash). No mesmo
+ * lote, os tokens anteriores do usuário com a mesma finalidade são marcados
+ * como usados: só o link mais novo vale.
+ * @param {"convite" | "redefinicao"} finalidade
+ */
+export async function criarTokenSenha(env, usuarioId, finalidade) {
+  const validade = VALIDADE_MS[finalidade];
+  if (!validade) throw new Error(`Finalidade de token desconhecida: ${finalidade}`);
+  const token = gerarToken();
+  const agora = agoraIso();
+  await env.DB.batch([
+    env.DB.prepare("UPDATE tokens_senha SET usado_em = ? WHERE usuario_id = ? AND finalidade = ? AND usado_em IS NULL")
+      .bind(agora, usuarioId, finalidade),
+    env.DB.prepare("INSERT INTO tokens_senha (usuario_id, finalidade, token_hash, expira_em, criado_em) VALUES (?, ?, ?, ?, ?)")
+      .bind(usuarioId, finalidade, await sha256Hex(token), daquiA(validade), agora),
+  ]);
+  return token;
+}
+
+/**
+ * Endereço do link. SITE_URL só existe na produção (o www); nos previews,
+ * vale a origem do pedido (ctx.url.origin), o endereço do próprio preview.
+ */
+export function linkDeSenha(env, origem, token) {
+  return `${(env.SITE_URL || origem).replace(/\/+$/, "")}/sistema/#/senha/${token}`;
+}
+
+/**
+ * O token ainda vale? Devolve { id, usuario_id, finalidade, nome, papel }, ou
+ * null se tem formato errado, não existe, já foi usado, venceu ou é de
+ * usuário desativado.
+ */
+export async function buscarTokenSenha(env, token) {
+  if (typeof token !== "string" || !/^[0-9a-f]{64}$/.test(token)) return null;
+  return env.DB.prepare(
+    `SELECT t.id, t.usuario_id, t.finalidade, u.nome, u.papel
+       FROM tokens_senha t JOIN usuarios_escritorio u ON u.id = t.usuario_id
+      WHERE t.token_hash = ? AND t.usado_em IS NULL AND t.expira_em > ? AND u.ativo = 1`
+  ).bind(await sha256Hex(token), agoraIso()).first();
+}
+
+/**
+ * Cria o link (convite ou senha nova) e manda por e-mail. Devolve o link,
+ * para o admin poder mandar pelo WhatsApp, e se o e-mail saiu. Uma falha no
+ * e-mail não faz isto falhar.
+ * @param {{ id: number, nome: string, email: string }} usuario
+ * @param {"convite" | "redefinicao"} finalidade
+ * @returns {Promise<{ link: string, email_enviado: boolean }>}
+ */
+export async function mandarLinkDeSenha(env, origem, usuario, finalidade) {
+  const link = linkDeSenha(env, origem, await criarTokenSenha(env, usuario.id, finalidade));
+  const { assunto, texto } = EMAILS[finalidade](usuario.nome, link);
+  const envio = await enviarEmail(env, { para: usuario.email, assunto, texto });
+  return { link, email_enviado: envio.ok };
+}

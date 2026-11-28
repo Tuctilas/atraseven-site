@@ -9,8 +9,9 @@ import { registrarTentativa, desfazerTentativa, limparTentativas } from "../limi
 
 const QUINZE_MIN = 15 * 60 * 1000;
 const MAX_FALHAS = 5;
-// Com e-mail inexistente o PBKDF2 roda do mesmo jeito, com este salt
-// descartável, para o tempo de resposta não revelar quais e-mails existem.
+// Com e-mail inexistente (ou de quem ainda não criou a senha pelo convite) o
+// PBKDF2 roda do mesmo jeito, com este salt descartável, para o tempo de
+// resposta não revelar quais e-mails existem.
 const SALT_DESCARTAVEL = "0".repeat(32);
 
 export function registrar(add) {
@@ -33,8 +34,9 @@ export function registrar(add) {
       "SELECT id, nome, senha_hash, senha_salt, papel FROM usuarios_escritorio WHERE email = ? AND ativo = 1"
     ).bind(email).first();
 
+    // Convite ainda não aceito (senha vazia) conta como senha errada.
     let ok = false;
-    if (usuario) ok = await conferirSenha(senha, usuario.senha_hash, usuario.senha_salt);
+    if (usuario?.senha_hash) ok = await conferirSenha(senha, usuario.senha_hash, usuario.senha_salt);
     else await derivar(senha, SALT_DESCARTAVEL);
 
     if (!ok) throw new ErroHttp(401, "E-mail ou senha inválidos.");

@@ -47,9 +47,10 @@ Todo erro é JSON:
 | 400 | — | `campos` diz o que corrigir |
 | 400 | `tecnico_invalido` | Voltar para *Quem é você?*, **sem tirar a alteração da fila** (o técnico pode ter sido desativado; outro técnico reenvia) |
 | 401 | `sem_sessao` | Sessão expirou ou tablet revogado: tela de entrada, **preservando a fila** |
-| 401 | — | Só no login: e-mail ou senha inválidos |
+| 401 | — | Só no login: e-mail ou senha inválidos (também para quem ainda não criou a senha pelo convite) |
 | 403 | — | Papel sem permissão ou `Origin` errado (bug do front) |
 | 404 | — | Não existe |
+| 404 | `link_invalido` | Link de senha vencido, já usado, trocado por um mais novo ou de usuário desativado: pedir outro |
 | 405 | — | Método errado na rota (bug do front) |
 | 409 | `nao_editavel` | Relatório não está mais em andamento: passar para só leitura e tirar a alteração da fila |
 | 409 | `transicao_invalida` | Mudança de status fora de ordem ou concorrente: recarregar |
@@ -63,7 +64,7 @@ Todo erro é JSON:
 | 413 | — | Foto acima de 5 MB |
 | 415 | — | Foto que não é JPEG, PNG ou WebP (no site, também GIF e AVIF) |
 | 422 | `incompleto` | Envio com itens faltando; `faltando` lista cada um |
-| 429 | `muitas_tentativas` | Limite de login ou de ativação |
+| 429 | `muitas_tentativas` | Limite de login, de ativação, de pedido de link de senha ou de criar senha |
 | 500 | — | Erro interno; pode reenviar |
 
 ## Fila do tablet e reenvio
@@ -98,6 +99,40 @@ em JSON salvo indicação.
 | `POST /api/escritorio/logout` | E | — | `{ ok: true }` e apaga o cookie |
 | `POST /api/tablets/ativar` | público | `{ codigo }` (6 dígitos) | `201 { papel: "tablet", nome }` + cookie · `400` · `429` |
 | `GET /api/sessao` | E, T | — | escritório: `{ papel: "escritorio", nome, admin }` (`admin`: `true` ou `false`); tablet: `{ papel: "tablet", nome, permissoes }` (`permissoes`: `{ cadastrar_clientes, cadastrar_equipamentos, ver_historico }`, todos `true` ou `false`) |
+| `POST /api/escritorio/esqueci` | público | `{ email }` | sempre `200 { ok: true }`, com ou sem cadastro · `400` (sem `email`) · `429` |
+| `POST /api/escritorio/senha/consultar` | público | `{ token }` | `200 { nome, finalidade }` (`convite` ou `redefinicao`) · `404 link_invalido` |
+| `POST /api/escritorio/senha` | público | `{ token, senha, manter? }` (senha de 10 a 200 caracteres) | a mesma resposta e o mesmo cookie do login: `200 { papel: "escritorio", nome, admin }` · `400 campos.senha` · `404 link_invalido` · `429` |
+
+#### Senha por e-mail
+
+- **Links:** `<site>/sistema/#/senha/<token>`. O token (64 caracteres
+  hexadecimais) fica só depois do `#`: não vai ao servidor nem aos logs. O
+  front manda o token no corpo de um `POST`, nunca no endereço da API. O
+  banco guarda só o SHA-256 dele.
+- **Validade:** convite, 72 h; senha nova ("Esqueci minha senha"), 1 h. Cada
+  link vale uma vez, só até vencer e só para usuário ativo. Um link novo
+  para a mesma pessoa e a mesma finalidade derruba o anterior.
+- **Criar a senha** (`POST /api/escritorio/senha`) é tudo ou nada: troca a
+  senha, encerra **todas** as sessões da pessoa (inclusive as de 30 dias),
+  derruba os outros links pendentes dela e marca o link como usado. Se o
+  link deixou de valer nesse meio-tempo (outra aba, clique duplo), responde
+  `404 link_invalido` e não muda nada. Com `manter: true`, a sessão nova vale
+  30 dias, como no login.
+- **`esqueci`:** a resposta é a mesma para e-mail cadastrado, desconhecido ou
+  de usuário desativado, e sai antes do e-mail (o tempo também não revela
+  quem tem acesso). Procurar a pessoa, criar o link e enviar acontecem depois
+  da resposta. Sem a chave do Resend (`RESEND_API_KEY`), nada é criado nem
+  enviado.
+- **Limites:** `esqueci` aceita 5 pedidos por hora por IP (o 6º recebe `429`
+  "Muitos pedidos. Tente de novo em 1 hora.", sem contar o e-mail) e 3 por
+  hora por e-mail (do 4º em diante, responde `200` igual, sem criar link nem
+  enviar). `senha` aceita 10 pedidos por hora por IP.
+- **Login:** quem ainda não criou a senha pelo convite recebe o mesmo `401`
+  de uma senha errada, no mesmo tempo.
+- **E-mails:** pelo Resend, em texto simples, com o remetente
+  `Sistema ATRA SEVEN <sistema@envio.atraseven.com.br>`. O endereço do link vem de `SITE_URL`
+  (`wrangler.toml`, só na produção: `https://www.atraseven.com.br`); nos
+  previews, vale o endereço do próprio preview.
 
 ### Tablets e usuários (só admin)
 

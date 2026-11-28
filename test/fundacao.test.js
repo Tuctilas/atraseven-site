@@ -4,7 +4,7 @@ import { it, expect } from "vitest";
 const TABELAS = [
   "clientes", "codigos_ativacao", "equipamentos", "eventos", "fotos", "horas",
   "itens_checklist", "pecas", "relatorio_itens", "relatorios", "sessoes",
-  "tablets", "tecnicos", "tentativas", "tipos_redutor", "usuarios_escritorio", "site_versoes",
+  "tablets", "tecnicos", "tentativas", "tipos_redutor", "usuarios_escritorio", "site_versoes", "tokens_senha",
 ];
 
 it("a migração inicial cria todas as tabelas", async () => {

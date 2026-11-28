@@ -16,6 +16,8 @@ import { TelaRelatorio } from "./telas/relatorio.js";
 import { TelaHistorico } from "./telas/historico.js";
 import { definirPermissoes } from "./permissoes.js";
 import { TelaEntrar } from "./escritorio/entrar.js";
+import { TelaEsqueci, TelaCriarSenha } from "./escritorio/senha.js";
+import { lerRotaEscritorio } from "./escritorio/rotas.js";
 import { AppEscritorio } from "./escritorio/app.js";
 
 const AVISO_PERDA = {
@@ -24,11 +26,12 @@ const AVISO_PERDA = {
 };
 
 /**
- * Endereços do escritório (no plural; os do tablet são no singular). Sem
- * sessão, eles abrem o login, e depois do login o app volta para o mesmo
- * endereço (um favorito com filtros, por exemplo).
+ * Endereços do escritório (as seções no plural; as do tablet são no
+ * singular). Sem sessão, eles abrem o login, e depois do login o app volta
+ * para o mesmo endereço (um favorito com filtros, por exemplo). As exceções
+ * são #/esqueci e #/senha/<token>, que abrem as telas da senha.
  */
-const ROTA_ESCRITORIO = /^#\/(entrar|relatorios|clientes|equipamentos|tecnicos|tipos|tablets|usuarios|site)(\/|\?|$)/;
+const ROTA_ESCRITORIO = /^#\/(entrar|esqueci|senha|relatorios|clientes|equipamentos|tecnicos|tipos|tablets|usuarios|site)(\/|\?|$)/;
 
 function App() {
   const rota = useRota();
@@ -93,7 +96,7 @@ function App() {
   if (erroSessao) return html`<${ErroCarga} erro=${erroSessao} tentarDeNovo=${carregarSessao} />`;
   if (sessao === undefined) return html`<${Carregando} />`;
 
-  /** Entrou (tablet ativado ou login do escritório). */
+  /** Entrou (tablet ativado, login do escritório ou senha criada pelo link). */
   const entrou = (s) => {
     setPerdeuSessao(null);
     papelAtual.current = s.papel;
@@ -105,7 +108,26 @@ function App() {
     setSessao(s);
   };
 
-  if (sessao === null && ROTA_ESCRITORIO.test(location.hash)) {
+  const rotaEscritorio = ROTA_ESCRITORIO.test(location.hash) ? lerRotaEscritorio(location.hash) : null;
+
+  // Link de criar senha (convite ou "Esqueci minha senha"): abre sem sessão
+  // e também por cima da sessão do escritório, porque o link pode ser de
+  // outra pessoa no mesmo computador. Num tablet ativado, não: a credencial
+  // do tablet seria trocada pela sessão da pessoa.
+  if (rotaEscritorio?.nome === "senha" && sessao?.papel !== "tablet") {
+    return html`<${TelaCriarSenha}
+      key=${rotaEscritorio.token}
+      token=${rotaEscritorio.token}
+      aoEntrar=${(s) => {
+        entrou(s);
+        irPara("#/relatorios");
+      }}
+    />`;
+  }
+
+  if (sessao === null && rotaEscritorio?.nome === "esqueci") return html`<${TelaEsqueci} />`;
+
+  if (sessao === null && rotaEscritorio) {
     return html`<${TelaEntrar}
       aviso=${perdeuSessao === "escritorio" ? AVISO_PERDA.escritorio : null}
       aoEntrar=${(s) => {

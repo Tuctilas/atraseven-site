@@ -37,6 +37,12 @@ bucket_name = "atrasevenfotos"
 # Endereço r2.dev antigo das fotos. Só a importação do content.json usa,
 # para trocar esses endereços por /fotos/<arquivo>. Não é segredo.
 SITE_R2DEV_ANTIGO = "https://pub-291853dd93d44e30af1ee553fb6378dd.r2.dev"
+# Endereço do site nos links de senha (convite e "Esqueci minha senha").
+# Só na produção: nos previews (sem esta variável), o link usa o endereço do
+# próprio preview. O desenvolvimento local também lê este valor; para links
+# locais, ponha SITE_URL=http://localhost:8788 no .dev.vars.
+# A chave do Resend (RESEND_API_KEY) é secret: veja o README.
+SITE_URL = "https://www.atraseven.com.br"
 
 # Previews (todo branch que não é a main): banco e bucket próprios, para
 # testar sem gravar na produção. Bindings não são herdados: repita os dois.
