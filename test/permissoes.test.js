@@ -56,6 +56,10 @@ const ROTAS = [
   ["POST", "/api/relatorios/1/enviar", T],
   ["POST", "/api/relatorios/1/status", E],
   ["POST", "/api/relatorios/1/reabrir", E],
+  ["GET", "/api/site/admin", A],
+  ["PUT", "/api/site/admin", A],
+  ["GET", "/api/site/versoes", A],
+  ["POST", "/api/site/versoes/1/restaurar", A],
 ];
 
 let cookies;

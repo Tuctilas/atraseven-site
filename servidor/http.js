@@ -48,3 +48,9 @@ export async function lerJson(request) {
 export const agoraIso = () => new Date().toISOString();
 export const daquiA = (ms) => new Date(Date.now() + ms).toISOString();
 export const ipDe = (request) => request.headers.get("CF-Connecting-IP") || "local";
+
+/** O If-None-Match da requisição traz esta etiqueta? (A Cloudflare pode enfraquecer o ETag com W/ ao comprimir.) */
+export function etagConfere(request, etag) {
+  const pedidas = (request.headers.get("If-None-Match") || "").split(",").map((e) => e.trim().replace(/^W\//, ""));
+  return pedidas.includes(etag);
+}

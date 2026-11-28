@@ -58,6 +58,7 @@ Todo erro é JSON:
 | 409 | `email_em_uso` | Já existe usuário com o e-mail |
 | 409 | `proprio_usuario` | Tentou desativar a si mesmo ou tirar o próprio acesso de admin |
 | 409 | `ultimo_admin` | Rebaixar ou desativar deixaria o sistema sem admin ativo |
+| 409 | `site_alterado` | Outra pessoa publicou o site depois que a tela carregou: recarregar |
 | 409 | `nome_em_uso` | Já existe tipo de redutor com o nome |
 | 413 | — | Foto acima de 5 MB |
 | 415 | — | Foto que não é JPEG, PNG ou WebP |
@@ -223,3 +224,22 @@ Para enviar, `numero_os` e **todos** os itens precisam estar respondidos:
 
 O status só anda para a frente (`enviado` → `recebido` → `orcado`). Reabrir
 volta qualquer status enviado para `em_andamento` e limpa o envio.
+
+### Site (conteúdo do site institucional)
+
+O conteúdo do site (contato e fotos) fica guardado em versões: cada
+publicação grava uma versão nova, e ficam as 30 mais recentes. Na primeira
+leitura, o `content.json` antigo (do Render) é importado sozinho.
+
+| Rota | Papel | Corpo | Resposta |
+|---|---|---|---|
+| `GET /api/site/conteudo` | público | — | `{ contato, apresentacao, servicos }`, com `ETag` da versão e `Cache-Control: no-cache`; `304` se o `If-None-Match` bater |
+| `GET /api/site/admin` | A | — | a versão no ar: `{ id, conteudo, origem, salvo_em, salvo_por_nome }` |
+| `PUT /api/site/admin` | A | `{ base, conteudo }` (`base`: o `id` que a tela carregou) | a versão nova, no mesmo formato · `400` (`campos.email`, `campos.base` ou `campos.conteudo`) · `409 site_alterado` |
+| `GET /api/site/versoes` | A | — | `[{ id, origem, salvo_em, salvo_por_nome, mudancas }]`, da mais nova; `mudancas`: `["Contato", "Apresentação", "Serviço 3"]` |
+| `POST /api/site/versoes/:id/restaurar` | A | `{ base }` | a versão nova, cópia da escolhida (`origem: "restauracao"`) · `404` · `409 site_alterado` |
+
+- **conteudo**: `{ contato: { whatsappRotulo, whatsappNumero, email, linkedin }, apresentacao: [foto], servicos: { "1": [foto], …, "6": [foto] }, textos: {} }`
+- **foto**: `{ url: "/fotos/<arquivo>", legenda, posicao }`. `posicao` é o enquadramento (`"50% 50%"`, de `0%` a `100%` nos dois eixos).
+- Normalização no servidor: até 10 fotos na apresentação e 2 por serviço; legenda de até 140 caracteres, numa linha; `url` fora de `/fotos/<arquivo>` é descartada; contato com campo vazio volta ao padrão, WhatsApp fica só com dígitos e LinkedIn sem `https://`. E-mail em formato errado: `400`.
+- `origem`: `importacao` (do site antigo), `edicao` ou `restauracao`. `salvo_por_nome` é `null` na importação.

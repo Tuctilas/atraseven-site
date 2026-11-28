@@ -26,6 +26,18 @@ migrations_dir = "migrations"
 binding = "FOTOS"
 bucket_name = "atraseven-sistema"
 
+# Fotos do site institucional: o bucket de hoje (atrasevenfotos, o mesmo que
+# o Render usava). As fotos saem pelo próprio site em /fotos/<arquivo>
+# (functions/fotos/[arquivo].js), sem depender do endereço r2.dev.
+[[r2_buckets]]
+binding = "SITE"
+bucket_name = "atrasevenfotos"
+
+[vars]
+# Endereço r2.dev antigo das fotos. Só a importação do content.json usa,
+# para trocar esses endereços por /fotos/<arquivo>. Não é segredo.
+SITE_R2DEV_ANTIGO = "https://pub-291853dd93d44e30af1ee553fb6378dd.r2.dev"
+
 # Previews (todo branch que não é a main): banco e bucket próprios, para
 # testar sem gravar na produção. Bindings não são herdados: repita os dois.
 [env.preview]
@@ -39,3 +51,11 @@ migrations_dir = "migrations"
 [[env.preview.r2_buckets]]
 binding = "FOTOS"
 bucket_name = "atraseven-sistema-preview"
+
+# Bucket de fotos do site só para os previews (criado na implantação).
+[[env.preview.r2_buckets]]
+binding = "SITE"
+bucket_name = "atraseven-site-preview"
+
+[env.preview.vars]
+SITE_R2DEV_ANTIGO = "https://pub-291853dd93d44e30af1ee553fb6378dd.r2.dev"

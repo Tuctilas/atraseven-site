@@ -35,3 +35,9 @@ it("usuário do escritório nasce equipe e o papel aceita só admin ou equipe", 
   expect(papel).toBe("equipe");
   await expect(env.DB.prepare("UPDATE usuarios_escritorio SET papel = 'dono'").run()).rejects.toThrow(/CHECK/);
 });
+
+it("o bucket do site e o endereço antigo das fotos estão disponíveis", async () => {
+  await env.SITE.put("teste/a.txt", "oi");
+  expect(await (await env.SITE.get("teste/a.txt")).text()).toBe("oi");
+  expect(env.SITE_R2DEV_ANTIGO).toBe("https://pub-291853dd93d44e30af1ee553fb6378dd.r2.dev");
+});
