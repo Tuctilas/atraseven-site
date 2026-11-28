@@ -9,7 +9,8 @@
  * --local. NUNCA use em produção: o código de ativação e a senha são
  * conhecidos (estão abaixo).
  *
- *   Escritório: teste@atraseven.local / senha-local-123
+ *   Escritório (admin): teste@atraseven.local / senha-local-123
+ *   Escritório (equipe): equipe@atraseven.local / senha-local-123
  *   Código de ativação do tablet: 123456 (vale até 2099)
  */
 import { writeFile, mkdir } from "fs/promises";
@@ -37,7 +38,9 @@ const ITENS = [
 const sql = [
   // Só apaga o que este script cria, para poder rodar de novo.
   "DELETE FROM codigos_ativacao WHERE nome = 'Tablet de teste';",
-  `INSERT OR IGNORE INTO usuarios_escritorio (nome, email, senha_hash, senha_salt, ativo, criado_em) VALUES ('Escritório Teste', 'teste@atraseven.local', ${q(hash)}, ${q(salt)}, 1, ${q(agora)});`,
+  `INSERT OR IGNORE INTO usuarios_escritorio (nome, email, senha_hash, senha_salt, ativo, papel, criado_em) VALUES ('Escritório Teste', 'teste@atraseven.local', ${q(hash)}, ${q(salt)}, 1, 'admin', ${q(agora)});`,
+  `INSERT OR IGNORE INTO usuarios_escritorio (nome, email, senha_hash, senha_salt, ativo, papel, criado_em) VALUES ('Equipe Teste', 'equipe@atraseven.local', ${q(hash)}, ${q(salt)}, 1, 'equipe', ${q(agora)});`,
+  "UPDATE usuarios_escritorio SET papel = 'admin', ativo = 1 WHERE email = 'teste@atraseven.local';",
   `INSERT INTO codigos_ativacao (nome, codigo_hash, expira_em, criado_em) VALUES ('Tablet de teste', ${q(await sha256Hex("123456"))}, '2099-12-31T00:00:00.000Z', ${q(agora)});`,
   "INSERT INTO tecnicos (nome, ativo, criado_em) SELECT 'João Técnico', 1, " + q(agora) + " WHERE NOT EXISTS (SELECT 1 FROM tecnicos);",
   "INSERT INTO tecnicos (nome, ativo, criado_em) SELECT 'Maria Souza', 1, " + q(agora) + " WHERE (SELECT COUNT(*) FROM tecnicos) = 1;",

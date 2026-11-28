@@ -30,7 +30,7 @@ export function registrar(add) {
     }
 
     const usuario = await env.DB.prepare(
-      "SELECT id, nome, senha_hash, senha_salt FROM usuarios_escritorio WHERE email = ? AND ativo = 1"
+      "SELECT id, nome, senha_hash, senha_salt, papel FROM usuarios_escritorio WHERE email = ? AND ativo = 1"
     ).bind(email).first();
 
     let ok = false;
@@ -43,7 +43,9 @@ export function registrar(add) {
     await limparTentativas(env, chaveEmail);
     await desfazerTentativa(env, chaveIp);
     const token = await criarSessao(env, "escritorio", usuario.id);
-    return json({ papel: "escritorio", nome: usuario.nome }, 200, { "Set-Cookie": cookieSessao(token, "escritorio") });
+    return json({ papel: "escritorio", nome: usuario.nome, admin: usuario.papel === "admin" }, 200, {
+      "Set-Cookie": cookieSessao(token, "escritorio"),
+    });
   });
 
   add("POST", "/api/escritorio/logout", ["escritorio"], async ({ env, sessao }) => {
@@ -51,5 +53,12 @@ export function registrar(add) {
     return json({ ok: true }, 200, { "Set-Cookie": COOKIE_APAGAR });
   });
 
-  add("GET", "/api/sessao", ["escritorio", "tablet"], async ({ sessao }) => json({ papel: sessao.tipo, nome: sessao.nome }));
+  // papel diz qual app abrir (escritório ou tablet); admin, quais seções do escritório.
+  add("GET", "/api/sessao", ["escritorio", "tablet"], async ({ sessao }) =>
+    json(
+      sessao.tipo === "tablet"
+        ? { papel: "tablet", nome: sessao.nome }
+        : { papel: "escritorio", nome: sessao.nome, admin: sessao.papeis.includes("admin") }
+    )
+  );
 }

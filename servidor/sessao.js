@@ -19,6 +19,16 @@ export function cookieSessao(token, tipo) {
 
 export const COOKIE_APAGAR = `${NOME_COOKIE}=; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=0`;
 
+/**
+ * Papéis de uma sessão, conferidos contra os papéis de cada rota: tablet →
+ * ["tablet"]; equipe do escritório → ["escritorio"]; admin →
+ * ["escritorio", "admin"] (o admin também passa nas rotas do escritório).
+ */
+export function papeisDe(tipo, papelDoUsuario) {
+  if (tipo === "tablet") return ["tablet"];
+  return papelDoUsuario === "admin" ? ["escritorio", "admin"] : ["escritorio"];
+}
+
 export function lerToken(request) {
   const cabecalho = request.headers.get("Cookie") || "";
   for (const parte of cabecalho.split(";")) {
@@ -50,7 +60,7 @@ export async function carregarSessao(env, request) {
 
   const dono =
     sessao.tipo === "escritorio"
-      ? await env.DB.prepare("SELECT nome FROM usuarios_escritorio WHERE id = ? AND ativo = 1").bind(sessao.ref_id).first()
+      ? await env.DB.prepare("SELECT nome, papel FROM usuarios_escritorio WHERE id = ? AND ativo = 1").bind(sessao.ref_id).first()
       : await env.DB.prepare("SELECT nome FROM tablets WHERE id = ? AND revogado_em IS NULL").bind(sessao.ref_id).first();
   if (!dono) return null;
 
@@ -62,7 +72,8 @@ export async function carregarSessao(env, request) {
   }
   await env.DB.batch(renovacoes);
 
-  return { id: sessao.id, tipo: sessao.tipo, refId: sessao.ref_id, nome: dono.nome, token };
+  // O papel é lido a cada requisição: rebaixar alguém vale na hora.
+  return { id: sessao.id, tipo: sessao.tipo, refId: sessao.ref_id, nome: dono.nome, papeis: papeisDe(sessao.tipo, dono.papel), token };
 }
 
 export async function encerrarSessao(env, sessaoId) {

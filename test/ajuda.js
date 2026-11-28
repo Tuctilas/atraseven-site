@@ -31,11 +31,12 @@ export function cookieDe(res) {
   return valor ? valor.split(";")[0] : null;
 }
 
-export async function criarUsuario({ nome = "Ana Escritório", email = "ana@atraseven.com.br", senha = "senha-forte-123", ativo = true } = {}) {
+/** Por padrão o usuário dos testes é admin (pode tudo no escritório); use papel: "equipe" para o acesso restrito. */
+export async function criarUsuario({ nome = "Ana Escritório", email = "ana@atraseven.com.br", senha = "senha-forte-123", ativo = true, papel = "admin" } = {}) {
   const { hash, salt } = await hashSenha(senha);
   const linha = await env.DB.prepare(
-    "INSERT INTO usuarios_escritorio (nome, email, senha_hash, senha_salt, ativo, criado_em) VALUES (?, ?, ?, ?, ?, ?) RETURNING id"
-  ).bind(nome, email, hash, salt, ativo ? 1 : 0, new Date().toISOString()).first();
+    "INSERT INTO usuarios_escritorio (nome, email, senha_hash, senha_salt, ativo, papel, criado_em) VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id"
+  ).bind(nome, email, hash, salt, ativo ? 1 : 0, papel, new Date().toISOString()).first();
   return { id: linha.id, email, senha };
 }
 

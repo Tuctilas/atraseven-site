@@ -46,7 +46,7 @@ async function processar(request, env) {
   if (achado.rota.papeis !== "publico") {
     ctx.sessao = await carregarSessao(env, request);
     if (!ctx.sessao) throw new ErroHttp(401, "Sessão expirada. Entre novamente.", { codigo: "sem_sessao" });
-    if (!achado.rota.papeis.includes(ctx.sessao.tipo)) throw new ErroHttp(403, "Sem permissão para esta ação.");
+    if (!achado.rota.papeis.some((papel) => ctx.sessao.papeis.includes(papel))) throw new ErroHttp(403, "Sem permissão para esta ação.");
   }
 
   // Toda escrita de tablet diz qual técnico está usando (X-Tecnico). A

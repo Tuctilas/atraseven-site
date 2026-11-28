@@ -110,7 +110,9 @@ editor de checklist usa), `POST /api/tipos`, `PATCH /api/tipos/:id`,
 `POST /api/tipos/:id/itens`, `PATCH /api/itens/:id`, `PUT /api/tipos/:id/ordem`.
 As demais não mudam.
 
-- `GET /api/sessao` passa a devolver `papel` (escritório).
+- `GET /api/sessao` e o login do escritório passam a devolver `admin: true | false`.
+  O campo `papel` continua `"escritorio"` ou `"tablet"`, porque o front escolhe o
+  app por ele.
 - Front: o menu mostra só as seções permitidas; abrir à mão o endereço de uma
   seção proibida mostra "Sem permissão" com um link para Relatórios.
 - Tela Usuários (só admin): coluna Papel com a troca Admin/Equipe.

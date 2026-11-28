@@ -2,6 +2,7 @@ import { env } from "cloudflare:test";
 import { describe, it, expect } from "vitest";
 import { BASE, chamar, cookieDe, criarUsuario, entrarEscritorio } from "./ajuda.js";
 import { onRequest } from "../functions/api/[[rota]].js";
+import { papeisDe } from "../servidor/sessao.js";
 
 const login = (corpo, cabecalhos) => chamar("POST", "/api/escritorio/login", { corpo, cabecalhos });
 
@@ -10,7 +11,7 @@ describe("login do escritório", () => {
     const u = await criarUsuario();
     const { status, dados, res } = await login({ email: "ANA@atraseven.com.br", senha: u.senha });
     expect(status).toBe(200);
-    expect(dados).toEqual({ papel: "escritorio", nome: "Ana Escritório" });
+    expect(dados).toEqual({ papel: "escritorio", nome: "Ana Escritório", admin: true });
     expect(res.headers.get("Set-Cookie")).toMatch(
       /^atra_sessao=[0-9a-f]{64}; Path=\/; HttpOnly; Secure; SameSite=Strict; Max-Age=28800$/
     );
@@ -76,6 +77,12 @@ describe("login do escritório", () => {
     }
     expect((await login({ email: u.email, senha: "errada-123456" }, ip)).status).toBe(401);
   });
+
+  it("a equipe entra sem acesso de admin", async () => {
+    const u = await criarUsuario({ papel: "equipe" });
+    const { dados } = await login({ email: u.email, senha: u.senha });
+    expect(dados).toEqual({ papel: "escritorio", nome: "Ana Escritório", admin: false });
+  });
 });
 
 describe("sessão", () => {
@@ -89,7 +96,7 @@ describe("sessão", () => {
     const { cookie } = await entrarEscritorio();
     const { status, dados, res } = await chamar("GET", "/api/sessao", { cookie });
     expect(status).toBe(200);
-    expect(dados).toEqual({ papel: "escritorio", nome: "Ana Escritório" });
+    expect(dados).toEqual({ papel: "escritorio", nome: "Ana Escritório", admin: true });
     expect(cookieDe(res)).toBe(cookie);
   });
 
@@ -105,6 +112,15 @@ describe("sessão", () => {
     expect(status).toBe(200);
     expect(res.headers.get("Set-Cookie")).toContain("Max-Age=0");
     expect((await chamar("GET", "/api/sessao", { cookie })).status).toBe(401);
+  });
+
+  it("o papel vale na hora, sem novo login", async () => {
+    const { id, cookie } = await entrarEscritorio();
+    expect((await chamar("GET", "/api/usuarios", { cookie })).status).toBe(200);
+    await env.DB.prepare("UPDATE usuarios_escritorio SET papel = 'equipe' WHERE id = ?").bind(id).run();
+    expect((await chamar("GET", "/api/sessao", { cookie })).dados).toEqual({ papel: "escritorio", nome: "Ana Escritório", admin: false });
+    expect((await chamar("GET", "/api/usuarios", { cookie })).status).toBe(403);
+    expect((await chamar("GET", "/api/relatorios", { cookie })).status).toBe(200);
   });
 });
 
@@ -135,5 +151,13 @@ describe("proteções gerais", () => {
   it("a Pages Function repassa para o servidor", async () => {
     const res = await onRequest({ request: new Request(`${BASE}/api/sessao`), env });
     expect(res.status).toBe(401);
+  });
+});
+
+describe("papéis da sessão", () => {
+  it("tablet, equipe e admin (o admin também é escritório)", () => {
+    expect(papeisDe("tablet", undefined)).toEqual(["tablet"]);
+    expect(papeisDe("escritorio", "equipe")).toEqual(["escritorio"]);
+    expect(papeisDe("escritorio", "admin")).toEqual(["escritorio", "admin"]);
   });
 });

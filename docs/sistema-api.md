@@ -83,18 +83,21 @@ A fila do tablet reenvia quando a rede falha. Para o reenvio ser seguro:
 
 ## Rotas
 
-Papéis: **E** = escritório, **T** = tablet. Corpo em JSON salvo indicação.
+Papéis: **A** = admin, **E** = escritório (admin e equipe), **T** = tablet. A
+equipe vê só Relatórios e Clientes; o admin vê tudo. Rota de admin chamada por
+alguém da equipe: `403`. O papel é lido a cada requisição (vale na hora). Corpo
+em JSON salvo indicação.
 
 ### Sessão
 
 | Rota | Papel | Corpo | Resposta |
 |---|---|---|---|
-| `POST /api/escritorio/login` | público | `{ email, senha }` | `200 { papel: "escritorio", nome }` + cookie · `401` · `429` |
+| `POST /api/escritorio/login` | público | `{ email, senha }` | `200 { papel: "escritorio", nome, admin }` + cookie · `401` · `429` |
 | `POST /api/escritorio/logout` | E | — | `{ ok: true }` e apaga o cookie |
 | `POST /api/tablets/ativar` | público | `{ codigo }` (6 dígitos) | `201 { papel: "tablet", nome }` + cookie · `400` · `429` |
-| `GET /api/sessao` | E, T | — | `{ papel, nome }` (nome do usuário ou do tablet) |
+| `GET /api/sessao` | E, T | — | escritório: `{ papel: "escritorio", nome, admin }` (`admin`: `true` ou `false`); tablet: `{ papel: "tablet", nome }` |
 
-### Tablets e usuários (escritório)
+### Tablets e usuários (só admin)
 
 | Rota | Corpo | Resposta |
 |---|---|---|
@@ -110,8 +113,8 @@ Papéis: **E** = escritório, **T** = tablet. Corpo em JSON salvo indicação.
 | Rota | Papel | Corpo / query | Resposta |
 |---|---|---|---|
 | `GET /api/tecnicos` | E, T | — | `[{ id, nome, ativo }]` (o tablet só recebe os ativos) |
-| `POST /api/tecnicos` | E | `{ nome }` | `201` técnico |
-| `PATCH /api/tecnicos/:id` | E | `{ nome?, ativo? }` | técnico |
+| `POST /api/tecnicos` | A | `{ nome }` | `201` técnico |
+| `PATCH /api/tecnicos/:id` | A | `{ nome?, ativo? }` | técnico |
 | `GET /api/clientes` | E, T | `?q=` (nome, CNPJ ou cidade) `&pagina=` | `{ clientes: [cliente], total, pagina, por_pagina: 50 }` |
 | `GET /api/clientes/:id` | E, T | — | cliente |
 | `POST /api/clientes` | E, T | `{ nome, cnpj?, cidade?, contato? }` | `201` cliente |
@@ -122,12 +125,12 @@ Papéis: **E** = escritório, **T** = tablet. Corpo em JSON salvo indicação.
 | `POST /api/equipamentos` | E, T | `{ cliente_id, tipo_id, fabricante?, modelo?, numero_serie?, tag?, observacoes? }` | `201` equipamento |
 | `PATCH /api/equipamentos/:id` | E, T | os mesmos menos `cliente_id`, parciais | equipamento |
 | `GET /api/tipos` | E, T | — | `[{ id, nome, ativo, criado_em }]` (o tablet só recebe os ativos) |
-| `GET /api/tipos/:id` | E | — | tipo + `itens: [item de checklist]` |
-| `POST /api/tipos` | E | `{ nome }` | `201` tipo · `409 nome_em_uso` |
-| `PATCH /api/tipos/:id` | E | `{ nome?, ativo? }` | tipo · `409 nome_em_uso` |
-| `POST /api/tipos/:id/itens` | E | `{ secao, rotulo, formato, unidade?, referencia? }` | `201` item de checklist |
-| `PATCH /api/itens/:id` | E | os mesmos + `ativo?`, parciais | item de checklist |
-| `PUT /api/tipos/:id/ordem` | E | `{ ids: [...] }` (todos os itens do tipo, na ordem nova) | tipo com itens |
+| `GET /api/tipos/:id` | A | — | tipo + `itens: [item de checklist]` |
+| `POST /api/tipos` | A | `{ nome }` | `201` tipo · `409 nome_em_uso` |
+| `PATCH /api/tipos/:id` | A | `{ nome?, ativo? }` | tipo · `409 nome_em_uso` |
+| `POST /api/tipos/:id/itens` | A | `{ secao, rotulo, formato, unidade?, referencia? }` | `201` item de checklist |
+| `PATCH /api/itens/:id` | A | os mesmos + `ativo?`, parciais | item de checklist |
+| `PUT /api/tipos/:id/ordem` | A | `{ ids: [...] }` (todos os itens do tipo, na ordem nova) | tipo com itens |
 
 - **cliente**: `{ id, nome, cnpj, cidade, contato, criado_em, atualizado_em }`
 - **equipamento**: `{ id, cliente_id, cliente_nome, tipo_id, tipo_nome, fabricante, modelo, numero_serie, tag, observacoes, criado_em, atualizado_em }`

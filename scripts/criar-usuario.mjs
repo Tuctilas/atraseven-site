@@ -1,6 +1,6 @@
 /**
  * criar-usuario.mjs | Gera o SQL que cria um usuário do escritório.
- * Usado só para o PRIMEIRO usuário; os demais são criados pela tela.
+ * Usado só para o PRIMEIRO usuário, que nasce admin; os demais são criados pela tela (como equipe).
  *
  *   node scripts/criar-usuario.mjs "Nome" email@atraseven.com.br "senha com 10+ caracteres" > usuario.sql
  *   npx wrangler d1 execute atraseven-sistema --local --file usuario.sql    (ou --remote)
@@ -19,6 +19,6 @@ if (!nome || !email || !senha || senha.length < 10) {
 const sql = (s) => `'${s.replace(/'/g, "''")}'`;
 const { hash, salt } = await hashSenha(senha);
 console.log(
-  "INSERT INTO usuarios_escritorio (nome, email, senha_hash, senha_salt, ativo, criado_em) VALUES " +
-    `(${sql(nome)}, ${sql(email.trim().toLowerCase())}, ${sql(hash)}, ${sql(salt)}, 1, ${sql(new Date().toISOString())});`
+  "INSERT INTO usuarios_escritorio (nome, email, senha_hash, senha_salt, ativo, papel, criado_em) VALUES " +
+    `(${sql(nome)}, ${sql(email.trim().toLowerCase())}, ${sql(hash)}, ${sql(salt)}, 1, 'admin', ${sql(new Date().toISOString())});`
 );

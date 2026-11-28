@@ -1,5 +1,5 @@
 /**
- * rotas/usuarios.js | Usuários do escritório (e-mail + senha).
+ * rotas/usuarios.js | Usuários do escritório (e-mail + senha), só para o admin.
  */
 import { json, lerJson, ErroHttp, agoraIso } from "../http.js";
 import { texto, textos, booleano, presente, idDaRota, erroCampo, exigirAlgo } from "../validar.js";
@@ -23,12 +23,12 @@ function emailValido(dados) {
 const buscar = (env, id) => env.DB.prepare(`SELECT ${CAMPOS} FROM usuarios_escritorio WHERE id = ?`).bind(id).first();
 
 export function registrar(add) {
-  add("GET", "/api/usuarios", ["escritorio"], async ({ env }) => {
+  add("GET", "/api/usuarios", ["admin"], async ({ env }) => {
     const { results } = await env.DB.prepare(`SELECT ${CAMPOS} FROM usuarios_escritorio ORDER BY nome, id`).all();
     return json(results.map(comAtivo));
   });
 
-  add("POST", "/api/usuarios", ["escritorio"], async ({ request, env }) => {
+  add("POST", "/api/usuarios", ["admin"], async ({ request, env }) => {
     const dados = await lerJson(request);
     const nome = texto(dados, "nome", { obrigatorio: true, max: 120 });
     const email = emailValido(dados);
@@ -42,7 +42,7 @@ export function registrar(add) {
     return json(comAtivo(novo), 201);
   });
 
-  add("PATCH", "/api/usuarios/:id", ["escritorio"], async ({ request, env, params, sessao }) => {
+  add("PATCH", "/api/usuarios/:id", ["admin"], async ({ request, env, params, sessao }) => {
     const id = idDaRota(params.id);
     await primeiroOu404(env, "SELECT id FROM usuarios_escritorio WHERE id = ?", [id], "Usuário não encontrado.");
     const dados = await lerJson(request);
