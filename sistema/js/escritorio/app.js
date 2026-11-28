@@ -1,0 +1,75 @@
+/**
+ * escritorio/app.js | O app do escritório (PC): menu lateral com a contagem
+ * de relatórios enviados ainda não vistos, e a tela de cada rota.
+ */
+import { html, useState, useEffect } from "../preact.js";
+import { api, eventos } from "../servicos.js";
+import { useRota } from "../componentes.js";
+import { lerRotaEscritorio } from "./rotas.js";
+import { TelaRelatorios } from "./relatorios.js";
+
+const MENU = [
+  ["relatorios", "Relatórios"],
+  ["clientes", "Clientes"],
+  ["tecnicos", "Técnicos"],
+  ["tipos", "Tipos e checklists"],
+  ["tablets", "Tablets"],
+  ["usuarios", "Usuários"],
+];
+
+/** Item do menu aceso para cada rota. */
+const SECAO = { relatorio: "relatorios", cliente: "clientes", equipamento: "clientes", tipo: "tipos" };
+
+function tela(rota) {
+  switch (rota.nome) {
+    default:
+      return html`<${TelaRelatorios} filtros=${rota.filtros ?? {}} />`;
+  }
+}
+
+export function AppEscritorio({ sessao, aoSair }) {
+  const rota = useRota(lerRotaEscritorio);
+  const [naoVistos, setNaoVistos] = useState(0);
+
+  // Conta a cada troca de tela, a cada minuto e quando um relatório é aberto (evento "contagem").
+  useEffect(() => {
+    const contar = () =>
+      api.get("/api/relatorios/contagem").then(
+        (d) => setNaoVistos(d.nao_vistos),
+        () => {}
+      );
+    contar();
+    const intervalo = setInterval(contar, 60 * 1000);
+    eventos.addEventListener("contagem", contar);
+    return () => {
+      clearInterval(intervalo);
+      eventos.removeEventListener("contagem", contar);
+    };
+  }, [location.hash]);
+
+  async function sair() {
+    try {
+      await api.post("/api/escritorio/logout");
+    } catch {
+      // Mesmo sem resposta, a tela volta para o login; o cookie expira sozinho.
+    }
+    aoSair();
+  }
+
+  const secao = SECAO[rota.nome] ?? rota.nome;
+  return html`<div class="e-app">
+    <nav class="e-menu nao-imprimir" aria-label="Menu do escritório">
+      <div class="marca e-marca"><img src="/favicon.svg" alt="" width="36" height="36" /><span>ATRA <b>SEVEN</b></span></div>
+      ${MENU.map(
+        ([chave, rotulo]) => html`<a key=${chave} class=${`e-menu-item ${secao === chave ? "e-menu-atual" : ""}`} aria-current=${secao === chave ? "page" : undefined} href=${`#/${chave}`}>
+          ${rotulo}${chave === "relatorios" && naoVistos > 0 && html` <span class="selo" title="Enviados ainda não vistos">${naoVistos}</span>`}
+        </a>`
+      )}
+      <div class="e-menu-rodape">
+        <span>${sessao.nome}</span>
+        <button type="button" class="botao-link" onClick=${sair}>Sair</button>
+      </div>
+    </nav>
+    <main class="e-conteudo">${tela(rota)}</main>
+  </div>`;
+}

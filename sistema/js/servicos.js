@@ -8,7 +8,7 @@ import { criarTecnicoAtual } from "./tecnico.js";
 import { criarFila } from "./fila.js";
 import { criarFilaFotos, armazemIndexedDb } from "./fotos.js";
 
-/** Eventos do app: "sessao-perdida", "aviso". */
+/** Eventos do app: "sessao-perdida", "aviso", "contagem" (escritório: reconta os não vistos). */
 export const eventos = new EventTarget();
 
 export function avisar(texto, tipo = "info") {

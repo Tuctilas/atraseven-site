@@ -45,5 +45,6 @@ export function TelaAtivar({ aoAtivar, aviso = null }) {
       ${erro && html`<p class="erro" role="alert">${erro}</p>`}
       <button class="botao botao-principal" disabled=${enviando || codigo.length !== 6}>${enviando ? "Ativando…" : "Ativar"}</button>
     </form>
+    <p class="dica"><a href="#/entrar">É do escritório? Entrar com e-mail e senha</a></p>
   </main>`;
 }

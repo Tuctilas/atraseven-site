@@ -7,11 +7,11 @@ import { html, useState, useEffect, useCallback } from "./preact.js";
 import { lerRota } from "./rotas.js";
 import { eventos, fila, filaFotos } from "./servicos.js";
 
-/** Rota atual; muda quando o hash muda. */
-export function useRota() {
-  const [rota, setRota] = useState(() => lerRota(location.hash));
+/** Rota atual; muda quando o hash muda. ler: o leitor de rotas (tablet ou escritório). */
+export function useRota(ler = lerRota) {
+  const [rota, setRota] = useState(() => ler(location.hash));
   useEffect(() => {
-    const mudar = () => setRota(lerRota(location.hash));
+    const mudar = () => setRota(ler(location.hash));
     addEventListener("hashchange", mudar);
     return () => removeEventListener("hashchange", mudar);
   }, []);
@@ -21,6 +21,9 @@ export function useRota() {
 export const irPara = (hash) => {
   location.hash = hash;
 };
+
+/** Mensagem de erro da API para mostrar no formulário (com o motivo de cada campo, se houver). */
+export const textoErro = (e) => (e.campos ? Object.entries(e.campos).map(([c, m]) => `${c}: ${m}`).join("; ") : e.message);
 
 /**
  * Carrega dados de uma função assíncrona. Devolve { dados, erro, carregando, recarregar }.

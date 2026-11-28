@@ -1,0 +1,42 @@
+/**
+ * escritorio/entrar.js | Login do escritório (e-mail e senha). O limite de
+ * tentativas é do servidor; aqui só aparece a mensagem.
+ */
+import { html, useState } from "../preact.js";
+import { api } from "../servicos.js";
+
+export function TelaEntrar({ aoEntrar, aviso = null }) {
+  const [email, setEmail] = useState("");
+  const [senha, setSenha] = useState("");
+  const [erro, setErro] = useState(null);
+  const [enviando, setEnviando] = useState(false);
+
+  async function entrar(e) {
+    e.preventDefault();
+    setEnviando(true);
+    setErro(null);
+    try {
+      aoEntrar(await api.post("/api/escritorio/login", { email, senha }));
+    } catch (er) {
+      setErro(er.message);
+      setEnviando(false);
+    }
+  }
+
+  return html`<main class="tela tela-estreita">
+    <div class="marca"><img src="/favicon.svg" alt="" width="56" height="56" /><span>ATRA <b>SEVEN</b></span></div>
+    <h1 class="titulo-tela">Escritório</h1>
+    ${aviso && html`<p class="alerta" role="alert">${aviso}</p>`}
+    <form class="formulario" onSubmit=${entrar}>
+      <label class="campo"><span class="campo-rotulo">E-mail</span>
+        <input class="entrada" type="email" autocomplete="username" required value=${email} onInput=${(e) => setEmail(e.currentTarget.value)} />
+      </label>
+      <label class="campo"><span class="campo-rotulo">Senha</span>
+        <input class="entrada" type="password" autocomplete="current-password" required value=${senha} onInput=${(e) => setSenha(e.currentTarget.value)} />
+      </label>
+      ${erro && html`<p class="erro" role="alert">${erro}</p>`}
+      <button class="botao botao-principal" disabled=${enviando}>${enviando ? "Entrando…" : "Entrar"}</button>
+    </form>
+    <p class="dica"><a href="#/">É um tablet do galpão? Ativar tablet</a></p>
+  </main>`;
+}
