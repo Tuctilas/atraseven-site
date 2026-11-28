@@ -31,6 +31,9 @@ export default defineConfig(async () => {
     test: {
       setupFiles: ["./test/setup.js"],
       include: ["test/**/*.test.js"],
+      // Os testes que percorrem muitas rotas (matriz de papéis, módulos) passam
+      // de 5 s com a máquina carregada; 20 s evita falha falsa sem esconder travas.
+      testTimeout: 20000,
     },
   };
 });

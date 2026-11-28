@@ -50,7 +50,7 @@ function tela(rota, sessao) {
   const verRelatorios = podeAbrir("relatorios", sessao);
   switch (rota.nome) {
     case "relatorio":
-      return html`<${TelaRelatorioEscritorio} key=${rota.id} id=${rota.id} />`;
+      return html`<${TelaRelatorioEscritorio} key=${rota.id} id=${rota.id} verClientes=${podeAbrir("clientes", sessao)} />`;
     case "clientes":
       return html`<${TelaClientes} q=${rota.q} pagina=${rota.pagina} />`;
     case "cliente":
