@@ -106,3 +106,9 @@ function App() {
 const raiz = document.getElementById("app");
 raiz.textContent = ""; // tira o "Carregando…" do HTML: o Preact não apaga o que não criou
 render(html`<${App} /><${Avisos} />`, raiz);
+
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("./sw.js").catch(() => {
+    // Sem service worker o app funciona; só não fica "instalável".
+  });
+}
