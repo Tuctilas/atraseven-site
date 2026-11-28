@@ -4,14 +4,16 @@
 import { ErroHttp } from "./http.js";
 
 /**
- * UPDATE <tabela> SET col = ?, ... WHERE id = ?
- * ATENÇÃO: tabela e nomes de coluna vêm SEMPRE do código (regras de
+ * UPDATE <tabela> SET col = ?, ... WHERE id = ? [AND <condicao>]
+ * ATENÇÃO: tabela, colunas e condição vêm SEMPRE do código (regras de
  * validação), nunca do corpo da requisição — só os valores são parâmetros.
+ * Com condição, confira meta.changes: 0 quer dizer que ela barrou.
  */
-export function stmtAtualizar(env, tabela, id, valores) {
+export function stmtAtualizar(env, tabela, id, valores, condicao = "") {
   const colunas = Object.keys(valores);
   if (colunas.length === 0) throw new ErroHttp(400, "Nada para salvar.");
-  return env.DB.prepare(`UPDATE ${tabela} SET ${colunas.map((c) => `${c} = ?`).join(", ")} WHERE id = ?`)
+  const extra = condicao ? ` AND ${condicao}` : "";
+  return env.DB.prepare(`UPDATE ${tabela} SET ${colunas.map((c) => `${c} = ?`).join(", ")} WHERE id = ?${extra}`)
     .bind(...colunas.map((c) => valores[c]), id);
 }
 

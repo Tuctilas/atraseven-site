@@ -56,7 +56,8 @@ Todo erro é JSON:
 | 409 | `limite_fotos` | Já tem 60 fotos |
 | 409 | `id_local_em_uso` | O mesmo `id_local` foi usado em outro relatório (bug do front) |
 | 409 | `email_em_uso` | Já existe usuário com o e-mail |
-| 409 | `proprio_usuario` | Tentou desativar a si mesmo |
+| 409 | `proprio_usuario` | Tentou desativar a si mesmo ou tirar o próprio acesso de admin |
+| 409 | `ultimo_admin` | Rebaixar ou desativar deixaria o sistema sem admin ativo |
 | 409 | `nome_em_uso` | Já existe tipo de redutor com o nome |
 | 413 | — | Foto acima de 5 MB |
 | 415 | — | Foto que não é JPEG, PNG ou WebP |
@@ -104,9 +105,9 @@ em JSON salvo indicação.
 | `POST /api/tablets/codigo` | `{ nome }` (nome que o tablet vai ter) | `201 { codigo, expira_em }` (10 min, uso único) |
 | `GET /api/tablets` | — | `[{ id, nome, criado_em, ultimo_uso_em, revogado_em }]` |
 | `POST /api/tablets/:id/revogar` | — | `{ ok: true }` |
-| `GET /api/usuarios` | — | `[{ id, nome, email, ativo }]` |
-| `POST /api/usuarios` | `{ nome, email, senha }` (senha ≥ 10) | `201` usuário · `409 email_em_uso` |
-| `PATCH /api/usuarios/:id` | `{ nome?, senha?, ativo? }` | usuário · `409 proprio_usuario`. Trocar senha ou desativar derruba as outras sessões dele |
+| `GET /api/usuarios` | — | `[{ id, nome, email, ativo, papel }]` (`papel`: `admin` ou `equipe`) |
+| `POST /api/usuarios` | `{ nome, email, senha }` (senha ≥ 10) | `201` usuário (nasce `equipe`) · `409 email_em_uso` |
+| `PATCH /api/usuarios/:id` | `{ nome?, senha?, ativo?, papel? }` (`papel`: `admin` ou `equipe`) | usuário · `409 proprio_usuario` (desativar a si mesmo ou tirar o próprio admin) · `409 ultimo_admin`. Trocar senha ou desativar derruba as outras sessões dele |
 
 ### Cadastros
 

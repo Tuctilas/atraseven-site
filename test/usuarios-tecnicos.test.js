@@ -1,3 +1,4 @@
+import { env } from "cloudflare:test";
 import { describe, it, expect } from "vitest";
 import { chamar, entrarEscritorio, ativarTablet, criarTecnico } from "./ajuda.js";
 
@@ -49,6 +50,50 @@ describe("usuários do escritório", () => {
     expect((await chamar("PATCH", "/api/usuarios/999", { corpo: { nome: "X" }, cookie })).status).toBe(404);
     const tablet = await ativarTablet(cookie);
     expect((await chamar("GET", "/api/usuarios", { cookie: tablet })).status).toBe(403);
+  });
+
+  it("usuário novo nasce equipe e o admin muda o papel", async () => {
+    const { cookie } = await entrarEscritorio();
+    const novo = await chamar("POST", "/api/usuarios", { corpo: { nome: "Bia", email: "bia@atraseven.com.br", senha: "outra-senha-123" }, cookie });
+    expect(novo.dados.papel).toBe("equipe");
+    const promovida = await chamar("PATCH", `/api/usuarios/${novo.dados.id}`, { corpo: { papel: "admin" }, cookie });
+    expect(promovida.dados.papel).toBe("admin");
+    const lista = await chamar("GET", "/api/usuarios", { cookie });
+    expect(lista.dados.map((u) => [u.nome, u.papel])).toEqual([["Ana Escritório", "admin"], ["Bia", "admin"]]);
+    const invalido = await chamar("PATCH", `/api/usuarios/${novo.dados.id}`, { corpo: { papel: "dono" }, cookie });
+    expect(invalido.dados.campos).toEqual({ papel: "deve ser um de: admin, equipe" });
+  });
+
+  it("ninguém tira o próprio acesso de admin", async () => {
+    const ana = await entrarEscritorio();
+    await entrarEscritorio({ nome: "Bia", email: "bia@atraseven.com.br" });
+    const r = await chamar("PATCH", `/api/usuarios/${ana.id}`, { corpo: { papel: "equipe" }, cookie: ana.cookie });
+    expect(r.status).toBe(409);
+    expect(r.dados).toEqual({ erro: "Você não pode tirar o próprio acesso de admin.", codigo: "proprio_usuario" });
+  });
+
+  it("rebaixar um admin vale na hora para ele", async () => {
+    const ana = await entrarEscritorio();
+    const bia = await entrarEscritorio({ nome: "Bia", email: "bia@atraseven.com.br" });
+    expect((await chamar("PATCH", `/api/usuarios/${bia.id}`, { corpo: { papel: "equipe" }, cookie: ana.cookie })).status).toBe(200);
+    expect((await chamar("GET", "/api/usuarios", { cookie: bia.cookie })).status).toBe(403);
+    expect((await chamar("GET", "/api/relatorios", { cookie: bia.cookie })).status).toBe(200);
+  });
+
+  it("dois admins se rebaixando ao mesmo tempo não deixam o sistema sem admin", async () => {
+    const ana = await entrarEscritorio();
+    const bia = await entrarEscritorio({ nome: "Bia", email: "bia@atraseven.com.br" });
+    const respostas = await Promise.all([
+      chamar("PATCH", `/api/usuarios/${bia.id}`, { corpo: { papel: "equipe" }, cookie: ana.cookie }),
+      chamar("PATCH", `/api/usuarios/${ana.id}`, { corpo: { papel: "equipe" }, cookie: bia.cookie }),
+    ]);
+    const [primeiro, segundo] = respostas.map((r) => r.status).sort();
+    expect(primeiro).toBe(200);
+    // O segundo perdeu a corrida: ou já chegou como equipe (403), ou o UPDATE
+    // viu que não sobraria admin (409 ultimo_admin).
+    expect([403, 409]).toContain(segundo);
+    const { n } = await env.DB.prepare("SELECT COUNT(*) AS n FROM usuarios_escritorio WHERE papel = 'admin' AND ativo = 1").first();
+    expect(n).toBe(1);
   });
 });
 
