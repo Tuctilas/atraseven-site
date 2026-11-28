@@ -8,6 +8,9 @@ import { useRota } from "../componentes.js";
 import { lerRotaEscritorio } from "./rotas.js";
 import { TelaRelatorios } from "./relatorios.js";
 import { TelaRelatorioEscritorio } from "./relatorio.js";
+import { TelaClientes, TelaCliente, TelaEquipamento } from "./clientes.js";
+import { TelaTecnicos, TelaTablets, TelaUsuarios } from "./cadastros.js";
+import { TelaTipos, TelaTipo } from "./tipos.js";
 
 const MENU = [
   ["relatorios", "Relatórios"],
@@ -25,6 +28,22 @@ function tela(rota) {
   switch (rota.nome) {
     case "relatorio":
       return html`<${TelaRelatorioEscritorio} key=${rota.id} id=${rota.id} />`;
+    case "clientes":
+      return html`<${TelaClientes} q=${rota.q} pagina=${rota.pagina} />`;
+    case "cliente":
+      return html`<${TelaCliente} key=${rota.id} id=${rota.id} />`;
+    case "equipamento":
+      return html`<${TelaEquipamento} key=${rota.id} id=${rota.id} />`;
+    case "tecnicos":
+      return html`<${TelaTecnicos} />`;
+    case "tipos":
+      return html`<${TelaTipos} />`;
+    case "tipo":
+      return html`<${TelaTipo} key=${rota.id} id=${rota.id} />`;
+    case "tablets":
+      return html`<${TelaTablets} />`;
+    case "usuarios":
+      return html`<${TelaUsuarios} />`;
     default:
       return html`<${TelaRelatorios} filtros=${rota.filtros ?? {}} />`;
   }

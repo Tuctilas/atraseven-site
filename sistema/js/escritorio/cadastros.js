@@ -1,0 +1,134 @@
+/**
+ * escritorio/cadastros.js | Técnicos, tablets e usuários do escritório.
+ * Nada é apagado: técnicos e usuários são desativados; tablets, revogados.
+ */
+import { html, useState } from "../preact.js";
+import { api, avisar } from "../servicos.js";
+import { dataHora, haQuanto } from "../formato.js";
+import { useCarga, Carregando, ErroCarga } from "../componentes.js";
+import { Pagina, Formulario } from "./ui.js";
+
+/** Executa uma ação da lista, avisa o resultado e recarrega. */
+async function executar(fazer, aviso, recarregar) {
+  try {
+    await fazer();
+    avisar(aviso, "ok");
+  } catch (e) {
+    avisar(e.message, "erro");
+  }
+  recarregar();
+}
+
+export function TelaTecnicos() {
+  const { dados, erro, carregando, recarregar } = useCarga(() => api.get("/api/tecnicos"), []);
+  const [editando, setEditando] = useState(null); // null | "novo" | técnico
+
+  async function salvar({ nome }) {
+    if (editando === "novo") await api.post("/api/tecnicos", { nome });
+    else await api.patch(`/api/tecnicos/${editando.id}`, { nome });
+    avisar("Técnico salvo.", "ok");
+    setEditando(null);
+    recarregar();
+  }
+
+  return html`<${Pagina} titulo="Técnicos" acoes=${editando === null && html`<button class="botao botao-principal" onClick=${() => setEditando("novo")}>+ Novo técnico</button>`}>
+    <p class="dica">Os técnicos ativos aparecem em "Quem é você?" nos tablets. Desativar não apaga o histórico.</p>
+    ${editando !== null &&
+    html`<div class="e-cartao"><${Formulario} campos=${[{ nome: "nome", rotulo: "Nome", obrigatorio: true, max: 80 }]} inicial=${editando === "novo" ? {} : editando} aoSalvar=${salvar} aoCancelar=${() => setEditando(null)} /></div>`}
+    ${erro && html`<${ErroCarga} erro=${erro} tentarDeNovo=${recarregar} />`}
+    ${carregando && !dados && html`<${Carregando} />`}
+    ${dados &&
+    html`<table class="e-tabela"><thead><tr><th>Nome</th><th>Situação</th><th></th></tr></thead>
+      <tbody>${dados.map(
+        (t) => html`<tr key=${t.id} class=${t.ativo ? "" : "e-inativo"}><td>${t.nome}</td><td>${t.ativo ? "Ativo" : "Inativo"}</td>
+          <td class="e-acoes-linha">
+            <button class="botao botao-pequeno" onClick=${() => setEditando(t)}>Renomear</button>
+            <button class="botao botao-pequeno" onClick=${() => executar(() => api.patch(`/api/tecnicos/${t.id}`, { ativo: !t.ativo }), t.ativo ? "Técnico desativado." : "Técnico ativado.", recarregar)}>${t.ativo ? "Desativar" : "Ativar"}</button>
+          </td></tr>`
+      )}</tbody></table>`}
+  <//>`;
+}
+
+export function TelaTablets() {
+  const { dados, erro, carregando, recarregar } = useCarga(() => api.get("/api/tablets"), []);
+  const [autorizando, setAutorizando] = useState(false);
+  const [codigo, setCodigo] = useState(null); // { codigo, expira_em, nome }
+
+  async function autorizar({ nome }) {
+    const c = await api.post("/api/tablets/codigo", { nome });
+    setCodigo({ ...c, nome });
+    setAutorizando(false);
+  }
+
+  function revogar(t) {
+    if (confirm(`Revogar "${t.nome}"? O tablet sai do sistema na hora e precisa de um código novo para voltar.`)) {
+      executar(() => api.post(`/api/tablets/${t.id}/revogar`), "Tablet revogado.", recarregar);
+    }
+  }
+
+  return html`<${Pagina} titulo="Tablets" acoes=${!autorizando && html`<button class="botao botao-principal" onClick=${() => (setAutorizando(true), setCodigo(null))}>Autorizar tablet</button>`}>
+    ${autorizando &&
+    html`<div class="e-cartao"><${Formulario} campos=${[{ nome: "nome", rotulo: "Nome do tablet (ex.: Tablet 2)", obrigatorio: true, max: 60 }]} aoSalvar=${autorizar} aoCancelar=${() => setAutorizando(false)} textoBotao="Gerar código" /></div>`}
+    ${codigo &&
+    html`<div class="e-cartao e-codigo" role="status">
+      <p>No tablet <b>${codigo.nome}</b>, abra o sistema e digite:</p>
+      <p class="e-codigo-numero">${codigo.codigo}</p>
+      <p class="dica">Vale uma vez, até ${dataHora(codigo.expira_em)}. Depois de 5 erros, o código deixa de valer.</p>
+      <button class="botao" onClick=${() => (setCodigo(null), recarregar())}>Pronto</button>
+    </div>`}
+    ${erro && html`<${ErroCarga} erro=${erro} tentarDeNovo=${recarregar} />`}
+    ${carregando && !dados && html`<${Carregando} />`}
+    ${dados && dados.length === 0 && html`<p class="vazio">Nenhum tablet autorizado.</p>`}
+    ${dados &&
+    dados.length > 0 &&
+    html`<table class="e-tabela"><thead><tr><th>Tablet</th><th>Autorizado em</th><th>Último uso</th><th>Situação</th><th></th></tr></thead>
+      <tbody>${dados.map(
+        (t) => html`<tr key=${t.id} class=${t.revogado_em ? "e-inativo" : ""}><td>${t.nome}</td><td>${dataHora(t.criado_em)}</td>
+          <td title=${t.ultimo_uso_em ? dataHora(t.ultimo_uso_em) : ""}>${t.ultimo_uso_em ? haQuanto(t.ultimo_uso_em) : "—"}</td>
+          <td>${t.revogado_em ? `Revogado em ${dataHora(t.revogado_em)}` : "Ativo"}</td>
+          <td class="e-acoes-linha">${!t.revogado_em && html`<button class="botao botao-pequeno perigo" onClick=${() => revogar(t)}>Revogar</button>`}</td></tr>`
+      )}</tbody></table>`}
+  <//>`;
+}
+
+const CAMPOS_USUARIO = [
+  { nome: "nome", rotulo: "Nome", obrigatorio: true, max: 120 },
+  { nome: "email", rotulo: "E-mail", tipo: "email", obrigatorio: true, max: 200 },
+  { nome: "senha", rotulo: "Senha (mínimo 10 caracteres)", tipo: "senha", obrigatorio: true, max: 200 },
+];
+
+export function TelaUsuarios() {
+  const { dados, erro, carregando, recarregar } = useCarga(() => api.get("/api/usuarios"), []);
+  // null | { modo: "novo" } | { modo: "nome" | "senha", usuario }
+  const [editando, setEditando] = useState(null);
+
+  async function salvar(valores) {
+    if (editando.modo === "novo") await api.post("/api/usuarios", valores);
+    else if (editando.modo === "nome") await api.patch(`/api/usuarios/${editando.usuario.id}`, { nome: valores.nome });
+    else await api.patch(`/api/usuarios/${editando.usuario.id}`, { senha: valores.senha });
+    avisar(editando.modo === "senha" ? "Senha trocada. As outras sessões desse usuário foram encerradas." : "Usuário salvo.", "ok");
+    setEditando(null);
+    recarregar();
+  }
+
+  const campos = !editando ? [] : editando.modo === "novo" ? CAMPOS_USUARIO : CAMPOS_USUARIO.filter((c) => c.nome === editando.modo);
+  return html`<${Pagina} titulo="Usuários do escritório" acoes=${editando === null && html`<button class="botao botao-principal" onClick=${() => setEditando({ modo: "novo" })}>+ Novo usuário</button>`}>
+    ${editando &&
+    html`<div class="e-cartao">
+      <h2 class="e-subtitulo">${editando.modo === "novo" ? "Novo usuário" : `${editando.modo === "nome" ? "Renomear" : "Trocar a senha de"} ${editando.usuario.nome}`}</h2>
+      <${Formulario} campos=${campos} inicial=${editando.modo === "nome" ? editando.usuario : {}} aoSalvar=${salvar} aoCancelar=${() => setEditando(null)} />
+    </div>`}
+    ${erro && html`<${ErroCarga} erro=${erro} tentarDeNovo=${recarregar} />`}
+    ${carregando && !dados && html`<${Carregando} />`}
+    ${dados &&
+    html`<table class="e-tabela"><thead><tr><th>Nome</th><th>E-mail</th><th>Situação</th><th></th></tr></thead>
+      <tbody>${dados.map(
+        (u) => html`<tr key=${u.id} class=${u.ativo ? "" : "e-inativo"}><td>${u.nome}</td><td>${u.email}</td><td>${u.ativo ? "Ativo" : "Inativo"}</td>
+          <td class="e-acoes-linha">
+            <button class="botao botao-pequeno" onClick=${() => setEditando({ modo: "nome", usuario: u })}>Renomear</button>
+            <button class="botao botao-pequeno" onClick=${() => setEditando({ modo: "senha", usuario: u })}>Trocar senha</button>
+            <button class="botao botao-pequeno" onClick=${() => executar(() => api.patch(`/api/usuarios/${u.id}`, { ativo: !u.ativo }), u.ativo ? "Usuário desativado." : "Usuário ativado.", recarregar)}>${u.ativo ? "Desativar" : "Ativar"}</button>
+          </td></tr>`
+      )}</tbody></table>`}
+  <//>`;
+}
