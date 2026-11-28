@@ -25,12 +25,27 @@ const CAMPOS_CONTATO = [
   ["linkedin", "LinkedIn (sem https://)", { maxlength: 200 }],
 ];
 
+/** Erro do servidor em texto simples (o e-mail do contato tem frase própria). */
+const textoErroSite = (e) => (e.campos?.email ? "O e-mail do contato está em formato errado." : textoErro(e));
+
 export function TelaSite() {
-  const { dados, erro, recarregar } = useCarga(() => api.get("/api/site/admin"), []);
+  const { dados: carregado, erro, recarregar } = useCarga(() => api.get("/api/site/admin"), []);
+  // Versão em uso: vem do GET e, depois de publicar ou restaurar, da resposta do servidor.
+  const [dados, setDados] = useState(null);
   const [aba, setAba] = useState("contato");
   const [editado, setEditado] = useState(null);
   const [publicando, setPublicando] = useState(false);
   const [conflito, setConflito] = useState(false);
+
+  useEffect(() => {
+    if (carregado) setDados(carregado);
+  }, [carregado]);
+
+  /** Usa a versão que a resposta trouxe; sem ela, busca de novo. */
+  async function adotar(resposta) {
+    if (resposta && resposta.id) setDados(resposta);
+    else await recarregar();
+  }
 
   // Versão carregada (ao abrir, depois de publicar ou restaurar): a tela parte dela.
   useEffect(() => {
@@ -70,12 +85,12 @@ export function TelaSite() {
   async function publicar() {
     setPublicando(true);
     try {
-      await api.put("/api/site/admin", { base: dados.id, conteudo: editado });
+      const resposta = await api.put("/api/site/admin", { base: dados.id, conteudo: editado });
       avisar("Publicado. O site já mostra as mudanças.", "ok");
-      await recarregar();
+      await adotar(resposta);
     } catch (e) {
       if (e.codigo === "site_alterado") setConflito(true);
-      avisar(textoErro(e), "erro");
+      avisar(textoErroSite(e), "erro");
     } finally {
       setPublicando(false);
     }
@@ -84,12 +99,12 @@ export function TelaSite() {
   async function restaurar(versao) {
     if (!confirm(confirmacaoRestaurar(versao, alterado))) return;
     try {
-      await api.post(`/api/site/versoes/${versao.id}/restaurar`, { base: dados.id });
+      const resposta = await api.post(`/api/site/versoes/${versao.id}/restaurar`, { base: dados.id });
       avisar("Versão restaurada. O site já voltou a ficar como estava.", "ok");
-      await recarregar();
+      await adotar(resposta);
     } catch (e) {
       if (e.codigo === "site_alterado") setConflito(true);
-      avisar(textoErro(e), "erro");
+      avisar(textoErroSite(e), "erro");
     }
   }
 
@@ -190,7 +205,7 @@ function BlocoFotos({ titulo, fotos, max, aoMudar }) {
         }} />
     </div>
     ${enviando > 0 && html`<p class="dica" role="status">Enviando ${enviando === 1 ? "1 foto" : `${enviando} fotos`}…</p>`}
-    ${fotos.length === 0 && enviando === 0 && html`<p class="vazio">Sem fotos. Sem foto, esta parte do site não aparece.</p>`}
+    ${fotos.length === 0 && enviando === 0 && html`<p class="vazio">Sem fotos: esta parte não aparece no site.</p>`}
     ${fotos.length > 0 &&
     html`<ul class="e-site-fotos">
       ${fotos.map((foto, i) => html`<${FotoDoSite} key=${`${i}-${foto.url}`} foto=${foto} i=${i} total=${fotos.length} aoMudar=${aoMudar} />`)}

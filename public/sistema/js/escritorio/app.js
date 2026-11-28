@@ -64,7 +64,7 @@ export function AppEscritorio({ sessao, aoSair }) {
   // Conta a cada troca de tela e quando um relatório é aberto (evento
   // "contagem"). De minuto em minuto, só com a aba visível e alguém mexendo
   // nos últimos 15 min: cada consulta renova a sessão, e um PC esquecido
-  // aberto precisa deixar ela expirar (8 h sem uso).
+  // aberto precisa deixar ela expirar (8 h sem uso, ou 30 dias com "manter conectado").
   useEffect(() => {
     const contar = () => {
       const n = ++ultimaContagem.current;

@@ -8,6 +8,7 @@ import { api, novoIdLocal } from "../servicos.js";
 import { query } from "../api.js";
 import { nomeEquipamento, ROTULO_STATUS } from "../formato.js";
 import { caminhoRelatorio } from "../rotas.js";
+import { pode } from "../permissoes.js";
 import { useCarga, Cabecalho, Carregando, ErroCarga, irPara, textoErro } from "../componentes.js";
 
 export function TelaNovo() {
@@ -56,7 +57,9 @@ function PassoCliente({ aoEscolher }) {
 
   return html`<section>
     <input class="entrada" type="search" placeholder="Buscar cliente por nome, cidade ou CNPJ" value=${busca} onInput=${(e) => setBusca(e.currentTarget.value)} />
-    <button class="botao botao-largo" onClick=${() => setNovo(true)}>+ Novo cliente</button>
+    ${pode("cadastrar_clientes")
+      ? html`<button class="botao botao-largo" onClick=${() => setNovo(true)}>+ Novo cliente</button>`
+      : html`<p class="dica">Cliente novo? Peça ao escritório para cadastrar.</p>`}
     ${erro && html`<${ErroCarga} erro=${erro} tentarDeNovo=${recarregar} />`}
     ${carregando && !dados && html`<${Carregando} />`}
     <ul class="lista-escolha">
@@ -110,7 +113,9 @@ function PassoEquipamento({ cliente, aoEscolher }) {
   if (novo) return html`<${FormEquipamento} cliente=${cliente} aoCriar=${aoEscolher} aoCancelar=${() => setNovo(false)} />`;
 
   return html`<section>
-    <button class="botao botao-largo" onClick=${() => setNovo(true)}>+ Novo equipamento</button>
+    ${pode("cadastrar_equipamentos")
+      ? html`<button class="botao botao-largo" onClick=${() => setNovo(true)}>+ Novo equipamento</button>`
+      : html`<p class="dica">Equipamento novo? Peça ao escritório para cadastrar.</p>`}
     ${erro && html`<${ErroCarga} erro=${erro} tentarDeNovo=${recarregar} />`}
     ${carregando && !dados && html`<${Carregando} />`}
     ${dados && dados.length === 0 && html`<p class="vazio">Este cliente ainda não tem equipamentos.</p>`}

@@ -14,6 +14,24 @@
   --accent-soft:  rgba(22,138,99,0.10);
   --text:         #161a1c;
   --muted:        #5f6b66;
+  /* Texto sobre fundo --accent e tons derivados (o tema escuro troca todos). */
+  --on-accent:    #fff;
+  --nav-bg:       rgba(255,255,255,0.92);
+  --menu-bg:      rgba(255,255,255,0.97);
+  --veil:         rgba(255,255,255,0.55);   /* véu sobre o redutor de fundo */
+  --veil-mobile:  rgba(255,255,255,0.6);
+  --hero-grad:    linear-gradient(to bottom, rgba(255,255,255,0) 0%, rgba(255,255,255,0.25) 55%, rgba(255,255,255,0.5) 100%);
+  --hero-halo:    radial-gradient(ellipse at center, rgba(255,255,255,0.92) 0%, rgba(255,255,255,0.7) 38%, rgba(255,255,255,0) 72%);
+  --hero-text-shadow: rgba(255,255,255,0.5);
+  --text-74:      rgba(22,26,28,0.74);
+  --text-62:      rgba(22,26,28,0.62);
+  --text-60:      rgba(22,26,28,0.60);
+  --arrow-bg:     #fff;
+  --dot:          rgba(0,0,0,0.18);
+  --hover-veil:   rgba(0,0,0,0.04);
+  --hover-line:   rgba(0,0,0,0.22);
+  --num:          rgba(22,138,99,0.13);
+  color-scheme: light;
   /* As três pilhas caem em fontes CONDENSADAS antes do sans-serif genérico.
      Bebas Neue e Barlow Condensed são estreitas; caindo direto no
      sans-serif do sistema (Arial), o mesmo texto fica ~50% mais largo,
@@ -49,6 +67,36 @@
 }
 /* Recuo lateral reutilizado: 3rem no normal; em telas > (1300px + 6rem) ele
    cresce e centraliza o conteúdo. */
+/* Tema escuro: js/tema.js põe data-tema="escuro" no <html> (escolha do botão
+   do topo, ou o tema do aparelho quando não há escolha guardada). */
+:root[data-tema="escuro"] {
+  --bg:           #0f1513;
+  --surface:      #151d1a;
+  --surface2:     #1c2622;
+  --border:       rgba(255,255,255,0.12);
+  --accent:       #3cbb90;
+  --accent2:      #5ccda7;
+  --accent-soft:  rgba(60,187,144,0.14);
+  --text:         #e7edea;
+  --muted:        #a3b1ab;
+  --on-accent:    #0b1210;
+  --nav-bg:       rgba(15,21,19,0.92);
+  --menu-bg:      rgba(15,21,19,0.97);
+  --veil:         rgba(15,21,19,0.55);
+  --veil-mobile:  rgba(15,21,19,0.6);
+  --hero-grad:    linear-gradient(to bottom, rgba(15,21,19,0) 0%, rgba(15,21,19,0.25) 55%, rgba(15,21,19,0.5) 100%);
+  --hero-halo:    radial-gradient(ellipse at center, rgba(15,21,19,0.92) 0%, rgba(15,21,19,0.7) 38%, rgba(15,21,19,0) 72%);
+  --hero-text-shadow: rgba(15,21,19,0.5);
+  --text-74:      rgba(231,237,234,0.74);
+  --text-62:      rgba(231,237,234,0.62);
+  --text-60:      rgba(231,237,234,0.60);
+  --arrow-bg:     #1c2622;
+  --dot:          rgba(255,255,255,0.22);
+  --hover-veil:   rgba(255,255,255,0.06);
+  --hover-line:   rgba(255,255,255,0.28);
+  --num:          rgba(60,187,144,0.18);
+  color-scheme: dark;
+}
 :root { --gutter: max(3rem, calc((100% - var(--content-max)) / 2)); }
 
 @media (max-width: 1240px) { :root { --ticker-h: 69px; } }  /* 2 linhas */
@@ -113,7 +161,7 @@ body::before {
   inset: 0;
   z-index: 0;                 /* mesmo nível do canvas, mas depois no DOM = por cima */
   pointer-events: none;
-  background: rgba(255,255,255,0.55);
+  background: var(--veil);
 }
 
 /* ── ANIMATIONS ── */
@@ -141,7 +189,7 @@ nav {
   /* Sem backdrop-filter: a barra é fixa, então o desfoque teria de ser
      refeito sobre tudo que passa por baixo a cada quadro de rolagem. Um
      branco um pouco mais opaco dá a mesma leitura sem custo de GPU. */
-  background: rgba(255,255,255,0.92);
+  background: var(--nav-bg);
 }
 
 .nav-logo {
@@ -161,6 +209,10 @@ nav {
 
 /* Símbolo da logo (o A verde com a engrenagem cinza) ao lado do nome. */
 .nav-logo-simbolo { display: block; width: 35px; height: 32px; }
+/* Duas versões da logo no HTML (engrenagem cinza escura e clara): mostra a do tema. */
+.nav-logo-simbolo.so-escuro { display: none; }
+:root[data-tema="escuro"] .nav-logo-simbolo.so-claro { display: none; }
+:root[data-tema="escuro"] .nav-logo-simbolo.so-escuro { display: block; }
 
 .nav-links { display: flex; gap: 2.5rem; list-style: none; }
 .nav-links a {
@@ -181,7 +233,7 @@ nav {
   font-weight: 600;
   letter-spacing: 0.15em;
   text-transform: uppercase;
-  color: var(--bg);
+  color: var(--on-accent);
   background: var(--accent);
   padding: 0.55rem 1.5rem;
   text-decoration: none;
@@ -208,6 +260,28 @@ nav {
 }
 .nav-account:hover { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }
 .nav-account svg { width: 20px; height: 20px; }
+
+/* Botão de modo escuro: mesmo tamanho e jeito do ícone de conta. A lua aparece
+   no tema claro (ativa o escuro) e o sol no escuro (volta ao claro). */
+.nav-tema {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: color 0.2s, border-color 0.2s, background 0.2s;
+}
+.nav-tema:hover { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }
+.nav-tema svg { width: 20px; height: 20px; }
+.nav-tema .icone-sol { display: none; }
+:root[data-tema="escuro"] .nav-tema .icone-lua { display: none; }
+:root[data-tema="escuro"] .nav-tema .icone-sol { display: block; }
 
 /* ── HAMBÚRGUER (mobile) ── */
 .nav-toggle {
@@ -259,7 +333,7 @@ nav {
   position: absolute;
   inset: 0;
   /* claro e translúcido: deixa o redutor de fundo aparecer no topo e clareia atrás do texto */
-  background: linear-gradient(to bottom, rgba(255,255,255,0) 0%, rgba(255,255,255,0.25) 55%, rgba(255,255,255,0.5) 100%);
+  background: var(--hero-grad);
 }
 .hero-grid {
   position: absolute;
@@ -306,10 +380,7 @@ nav {
   width: 118%; height: 128%;
   z-index: -1;
   pointer-events: none;
-  background: radial-gradient(ellipse at center,
-    rgba(255,255,255,0.92) 0%,
-    rgba(255,255,255,0.7) 38%,
-    rgba(255,255,255,0) 72%);
+  background: var(--hero-halo);
 }
 
 .hero-eyebrow {
@@ -347,7 +418,7 @@ nav {
   /* Sombra mínima e NÍTIDA (sem borrão): o clareamento do fundo atrás do texto
      fica por conta de .hero-content::before, então as letras não precisam de
      halo borrado — que era o que deixava as escritas "sem foco". */
-  text-shadow: 0 1px 1px rgba(255,255,255,0.5);
+  text-shadow: 0 1px 1px var(--hero-text-shadow);
 }
 .hero-title .accent { color: var(--accent); }
 
@@ -492,7 +563,7 @@ nav {
   font-weight: 600;
   letter-spacing: 0.2em;
   text-transform: uppercase;
-  color: var(--bg);
+  color: var(--on-accent);
   background: var(--accent);
   padding: 1rem 2.5rem;
   text-decoration: none;
@@ -515,7 +586,7 @@ nav {
   text-decoration: none;
   transition: border-color 0.2s, background 0.2s;
 }
-.btn-ghost:hover { border-color: rgba(0,0,0,0.22); background: rgba(0,0,0,0.04); }
+.btn-ghost:hover { border-color: var(--hover-line); background: var(--hover-veil); }
 
 /* ── AVAIL BADGE ── */
 .avail-badge {
@@ -550,7 +621,7 @@ nav {
   font-weight: 600;
   letter-spacing: 0.16em;
   text-transform: uppercase;
-  color: var(--bg);
+  color: var(--on-accent);
 }
 
 /* ── SECTIONS ── */
@@ -581,7 +652,7 @@ html { scroll-behavior: smooth; }
 
 /* ── ABOUT ── */
 .about { display:grid; grid-template-columns:1fr 1fr; gap:6rem; align-items:center; border-top:1px solid var(--border); }
-.about-text p { font-size:1.05rem; line-height:1.8; color:rgba(22,26,28,0.74); margin-bottom:1.2rem; }
+.about-text p { font-size:1.05rem; line-height:1.8; color:var(--text-74); margin-bottom:1.2rem; }
 .about-stats { display:grid; grid-template-columns:1fr 1fr; gap:1px; background:var(--border); }
 .stat-box { background:var(--surface); padding:2.5rem 2rem; }
 .stat-num { font-family:var(--font-display); font-size:4rem; line-height:1; color:var(--accent); }
@@ -612,10 +683,10 @@ html { scroll-behavior: smooth; }
   transition: transform 0.4s cubic-bezier(0.16,1,0.3,1);
 }
 .service-card:hover::after { transform: scaleX(1); }
-.service-num  { font-family:var(--font-display); font-size:5rem; line-height:1; color:rgba(22,138,99,0.13); position:absolute; top:1.5rem; right:1.5rem; }
+.service-num  { font-family:var(--font-display); font-size:5rem; line-height:1; color:var(--num); position:absolute; top:1.5rem; right:1.5rem; }
 .service-icon { font-size:2rem; margin-bottom:1.5rem; }
 .service-title { font-family:var(--font-cond); font-size:1.3rem; font-weight:600; letter-spacing:0.05em; text-transform:uppercase; margin-bottom:1rem; line-height:1.2; }
-.service-desc  { font-size:0.9rem; color:rgba(22,26,28,0.62); line-height:1.7; }
+.service-desc  { font-size:0.9rem; color:var(--text-62); line-height:1.7; }
 
 /* ── INDUSTRIES ── */
 .industries { border-top: 1px solid var(--border); }
@@ -639,7 +710,7 @@ html { scroll-behavior: smooth; }
 .diff-item { background:var(--surface); padding:2.5rem 1.8rem; }
 .diff-icon  { font-size:1.5rem; margin-bottom:1.2rem; }
 .diff-title { font-family:var(--font-cond); font-size:1.1rem; font-weight:600; text-transform:uppercase; letter-spacing:0.05em; margin-bottom:0.75rem; }
-.diff-text  { font-size:0.85rem; color:rgba(22,26,28,0.6); line-height:1.65; }
+.diff-text  { font-size:0.85rem; color:var(--text-60); line-height:1.65; }
 
 /* ── CONTACT ── */
 .contact { border-top:1px solid var(--border); display:grid; grid-template-columns:1fr 1fr; gap:6rem; align-items:start; }
@@ -713,7 +784,7 @@ footer { border-top:1px solid var(--border); padding:3rem var(--gutter); display
 /* Descrição + endereço da seção "A EMPRESA". Aparecem sempre; o carrossel
    abaixo é que só entra quando há foto publicada. */
 .empresa-info { margin-top:2rem; max-width:620px; display:flex; flex-direction:column; gap:1.6rem; }
-.empresa-info p { font-size:1.05rem; line-height:1.8; color:rgba(22,26,28,0.74); margin:0; }
+.empresa-info p { font-size:1.05rem; line-height:1.8; color:var(--text-74); margin:0; }
 
 .carousel { position:relative; margin-top:3rem; padding:0 56px; }
 /* Redundante com o atributo hidden, mas explícito: garante que nenhuma
@@ -723,12 +794,12 @@ footer { border-top:1px solid var(--border); padding:3rem var(--gutter); display
 .carousel-track { display:flex; gap:1.5rem; transition:transform 0.55s cubic-bezier(0.16,1,0.3,1); will-change:transform; }
 .slide { flex:0 0 calc((100% - 3rem)/3); aspect-ratio:4/5; border-radius:10px; overflow:hidden; background:var(--surface2); box-shadow:0 16px 38px rgba(0,0,0,0.14); }
 .slide img { width:100%; height:100%; object-fit:cover; display:block; }
-.carousel-arrow { position:absolute; top:50%; transform:translateY(-50%); z-index:3; width:46px; height:46px; border-radius:50%; border:1px solid var(--border); background:#fff; color:var(--accent); font-size:1.9rem; line-height:1; cursor:pointer; display:flex; align-items:center; justify-content:center; box-shadow:0 4px 14px rgba(0,0,0,0.1); transition:background 0.2s, color 0.2s; }
-.carousel-arrow:hover { background:var(--accent); color:#fff; }
+.carousel-arrow { position:absolute; top:50%; transform:translateY(-50%); z-index:3; width:46px; height:46px; border-radius:50%; border:1px solid var(--border); background:var(--arrow-bg); color:var(--accent); font-size:1.9rem; line-height:1; cursor:pointer; display:flex; align-items:center; justify-content:center; box-shadow:0 4px 14px rgba(0,0,0,0.1); transition:background 0.2s, color 0.2s; }
+.carousel-arrow:hover { background:var(--accent); color:var(--on-accent); }
 .carousel-arrow.prev { left:0; }
 .carousel-arrow.next { right:0; }
 .carousel-dots { display:flex; gap:0.5rem; justify-content:center; margin-top:1.5rem; }
-.carousel-dot { width:9px; height:9px; border-radius:50%; border:none; background:rgba(0,0,0,0.18); cursor:pointer; padding:0; transition:background 0.2s, transform 0.2s; }
+.carousel-dot { width:9px; height:9px; border-radius:50%; border:none; background:var(--dot); cursor:pointer; padding:0; transition:background 0.2s, transform 0.2s; }
 .carousel-dot.active { background:var(--accent); transform:scale(1.3); }
 
 /* ── SERVIÇOS: painel de fotos (acordeão dentro do card) ── */
@@ -763,7 +834,7 @@ footer { border-top:1px solid var(--border); padding:3rem var(--gutter); display
     right: 0;
     flex-direction: column;
     gap: 0;
-    background: rgba(255,255,255,0.97);
+    background: var(--menu-bg);
     backdrop-filter: blur(16px);
     border-bottom: 1px solid var(--border);
     padding: 0.5rem 0;
@@ -798,7 +869,7 @@ footer { border-top:1px solid var(--border); padding:3rem var(--gutter); display
   .hero-highlights, .hero-scroll { display: none; }
   /* fundo de engrenagens bem mais suave no celular, p/ não competir com o texto */
   #redutor-bg { opacity: 0.2; }
-  #bg-veil { background: rgba(255,255,255,0.6); }
+  #bg-veil { background: var(--veil-mobile); }
   .about, .contact { grid-template-columns: 1fr; gap: 3rem; }
   .services-grid { grid-template-columns: 1fr; }
   .diff-grid { grid-template-columns: 1fr 1fr; }
