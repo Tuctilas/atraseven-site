@@ -104,7 +104,7 @@ export function AppEscritorio({ sessao, aoSair }) {
   const secao = SECAO[rota.nome] ?? rota.nome;
   return html`<div class="e-app">
     <nav class="e-menu nao-imprimir" aria-label="Menu do escritório">
-      <div class="marca e-marca"><img src="/favicon.svg" alt="" width="36" height="36" /><span>ATRA <b>SEVEN</b></span></div>
+      <div class="marca e-marca"><img src="./icones/logo-marca.svg" alt="" width="39" height="36" /><span>ATRA <b>SEVEN</b></span></div>
       ${MENU.filter(([chave]) => podeAbrir(chave, sessao.admin)).map(
         ([chave, rotulo]) => html`<a key=${chave} class=${`e-menu-item ${secao === chave ? "e-menu-atual" : ""}`} aria-current=${secao === chave ? "page" : undefined} href=${`#/${chave}`}>
           ${rotulo}${chave === "relatorios" && naoVistos > 0 && html` <span class="selo" title="Enviados ainda não vistos">${naoVistos}</span>`}
