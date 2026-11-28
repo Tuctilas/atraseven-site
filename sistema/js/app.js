@@ -10,6 +10,7 @@ import { TelaAtivar } from "./telas/ativar.js";
 import { TelaQuem } from "./telas/quem.js";
 import { TelaInicio } from "./telas/inicio.js";
 import { TelaNovo } from "./telas/novo.js";
+import { TelaRelatorio } from "./telas/relatorio.js";
 import { TelaHistorico } from "./telas/historico.js";
 
 function App() {
@@ -93,6 +94,8 @@ function App() {
   switch (rota.nome) {
     case "novo":
       return html`<${TelaNovo} tecnico=${tec} />`;
+    case "relatorio":
+      return html`<${TelaRelatorio} key=${rota.id} id=${rota.id} aba=${rota.aba} tecnico=${tec} />`;
     case "historico":
       return html`<${TelaHistorico} key=${rota.id} id=${rota.id} />`;
     default:
