@@ -1,7 +1,7 @@
 # Site dentro do sistema — ATRA SEVEN
 
 **Data:** 2026-11-28
-**Status:** desenho aprovado, aguardando revisão da spec
+**Status:** aprovada em 2026-11-28. Plano da Fase 1: `docs/superpowers/plans/2026-11-28-site-dentro-do-sistema-fase-1.md`
 **Repositório:** `Tuctilas/atraseven-site` (**público**)
 **Complementa:** `2026-11-27-sistema-relatorios-manutencao-design.md`
 
