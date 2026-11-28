@@ -134,6 +134,11 @@
 }
 .e-site-miniatura:hover .e-site-pontos button::after, .e-site-pontos button:focus-visible::after { opacity: 1; }
 .e-site-pontos .e-site-ponto-atual::after { opacity: 1; background: var(--primaria); }
+/* No celular e no tablet não há "passar o mouse": os pontos ficam sempre à vista, mais apagados. */
+@media (hover: none) {
+  .e-site-pontos button::after { opacity: 0.55; }
+  .e-site-pontos .e-site-ponto-atual::after { opacity: 1; }
+}
 .e-site-foto-acoes { display: flex; gap: 6px; }
 .e-site-foto-acoes .perigo { margin-left: auto; }
 .e-no-ar { background: var(--primaria-suave); color: var(--primaria-escura); }

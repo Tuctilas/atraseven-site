@@ -107,6 +107,7 @@ export function TelaSite() {
       <p>O site foi alterado por outra pessoa enquanto você editava. Recarregue para ver a versão atual (as suas alterações não publicadas serão perdidas).</p>
       <button type="button" class="botao" onClick=${recarregar}>Recarregar</button>
     </div>`}
+    ${erro && html`<${ErroCarga} erro=${erro} tentarDeNovo=${recarregar} />`}
     <div class="e-abas" role="tablist" aria-label="Partes do site">
       ${ABAS.map(
         ([chave, rotulo]) => html`<button type="button" role="tab" key=${chave} aria-selected=${aba === chave}
@@ -118,7 +119,7 @@ export function TelaSite() {
     ${aba === "historico" && html`<${AbaHistorico} atual=${dados} aoRestaurar=${restaurar} />`}
     <div class=${`e-barra-publicar ${alterado ? "e-barra-alterado" : ""}`}>
       <span role="status">${alterado ? "Alterações não publicadas" : textoNoAr(dados)}</span>
-      <button type="button" class="botao" disabled=${!alterado || publicando} onClick=${() => setEditado(dados.conteudo)}>Descartar</button>
+      <button type="button" class="botao" disabled=${!alterado || publicando} onClick=${() => confirm("Descartar as alterações que ainda não foram publicadas?") && setEditado(dados.conteudo)}>Descartar</button>
       <button type="button" class="botao botao-principal" disabled=${!alterado || publicando} onClick=${publicar}>
         ${publicando ? "Publicando…" : "Publicar no site"}
       </button>
