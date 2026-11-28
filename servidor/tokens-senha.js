@@ -20,6 +20,21 @@ const EMAILS = {
       `Para criar sua senha, abra o link abaixo (vale por 72 horas):\n\n${link}\n\n` +
       "Se você não esperava este e-mail, pode ignorá-lo.",
   }),
+  // Link de nova senha mandado pelo admin (tela Usuários).
+  redefinicaoDoAdmin: (nome, link) => ({
+    assunto: "Criar uma senha nova",
+    texto:
+      `Olá, ${nome}.
+
+O administrador do sistema da ATRA SEVEN enviou um link para você criar uma senha nova. ` +
+      `Abra o link abaixo (vale por 1 hora):
+
+${link}
+
+` +
+      "Se você não esperava este e-mail, fale com o administrador.",
+  }),
+  // "Esqueci minha senha" pedido pela própria pessoa.
   redefinicao: (nome, link) => ({
     assunto: "Criar uma senha nova",
     texto:
@@ -53,13 +68,14 @@ export async function criarTokenSenha(env, usuarioId, finalidade) {
  * Endereço do link: a origem do pedido (ctx.url.origin). Na produção, a API
  * só atende no www (HOSTS_DA_API), então o link sai sempre com o www; no
  * preview e no computador local, aponta para o próprio ambiente, que tem o
- * banco onde o token foi gravado. Fora do computador local, vai sempre com
- * https, mesmo que o pedido tenha chegado por http.
+ * banco onde o token foi gravado. Fora do computador local, a origem é
+ * sempre https://<hostname>, sem porta e mesmo que o pedido tenha chegado
+ * por http ou numa porta de teste.
  */
 export function linkDeSenha(origem, token) {
   const endereco = new URL(origem);
-  if (!HOSTS_LOCAIS.has(endereco.hostname)) endereco.protocol = "https:";
-  return `${endereco.origin}/sistema/#/senha/${token}`;
+  const base = HOSTS_LOCAIS.has(endereco.hostname) ? endereco.origin : `https://${endereco.hostname}`;
+  return `${base}/sistema/#/senha/${token}`;
 }
 
 /**
@@ -83,11 +99,13 @@ export async function buscarTokenSenha(env, token) {
  * @param {string} origem  a origem do pedido (ctx.url.origin)
  * @param {{ id: number, nome: string, email: string }} usuario
  * @param {"convite" | "redefinicao"} finalidade
+ * @param {{ pelaAdmin?: boolean }} [opcoes]  pelaAdmin: o texto da senha nova diz que o admin mandou
  * @returns {Promise<{ link: string, email_enviado: boolean }>}
  */
-export async function mandarLinkDeSenha(env, origem, usuario, finalidade) {
+export async function mandarLinkDeSenha(env, origem, usuario, finalidade, { pelaAdmin = false } = {}) {
   const link = linkDeSenha(origem, await criarTokenSenha(env, usuario.id, finalidade));
-  const { assunto, texto } = EMAILS[finalidade](usuario.nome, link);
+  const modelo = pelaAdmin && finalidade === "redefinicao" ? "redefinicaoDoAdmin" : finalidade;
+  const { assunto, texto } = EMAILS[modelo](usuario.nome, link);
   const envio = await enviarEmail(env, { para: usuario.email, assunto, texto });
   return { link, email_enviado: envio.ok };
 }

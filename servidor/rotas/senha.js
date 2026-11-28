@@ -50,14 +50,17 @@ function trocarSenha(env, link, hash, salt, agora) {
 }
 
 /**
+ * Quem ainda está com o convite pendente (sem senha) não tem "senha atual":
+ * recebe um novo convite, de 72 h, em vez da redefinição.
+ *
  * Sem a chave do Resend, nada é criado: o link não chegaria a ninguém e
  * ainda derrubaria o link de senha nova que o admin mandou.
  */
 async function mandarSenhaNova(env, origem, email) {
   if (!env.RESEND_API_KEY) return;
-  const usuario = await env.DB.prepare("SELECT id, nome, email FROM usuarios_escritorio WHERE email = ? AND ativo = 1")
+  const usuario = await env.DB.prepare("SELECT id, nome, email, senha_hash = '' AS convite_pendente FROM usuarios_escritorio WHERE email = ? AND ativo = 1")
     .bind(email).first();
-  if (usuario) await mandarLinkDeSenha(env, origem, usuario, "redefinicao");
+  if (usuario) await mandarLinkDeSenha(env, origem, usuario, usuario.convite_pendente ? "convite" : "redefinicao");
 }
 
 export function registrar(add) {

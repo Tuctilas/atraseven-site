@@ -343,8 +343,9 @@ Atualizar `privacidade.html`:
 
 ### 8.1 Convite
 
-- Na tela Usuários, o admin informa nome, e-mail e papel, **sem senha**. O
-  servidor cria o usuário com `senha_hash` vazio (o login sempre falha, gastando
+- Na tela Usuários, o admin informa nome e e-mail, **sem senha**. A pessoa
+  nasce Equipe (com Relatórios e Clientes); o admin muda o papel e os módulos
+  depois, na tela Usuários. O servidor cria o usuário com `senha_hash` vazio (o login sempre falha, gastando
   o mesmo tempo de uma senha errada) e envia o convite com o link
   `https://www.atraseven.com.br/sistema/#/senha/<token>`, válido por **72 h**.
 - A pessoa abre o link, define a senha (mínimo de 10 caracteres, com

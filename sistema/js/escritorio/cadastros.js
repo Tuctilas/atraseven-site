@@ -278,6 +278,6 @@ export function TelaUsuarios() {
             <button class="botao botao-pequeno" onClick=${() => mudarAtivo(u)}>${u.ativo ? "Desativar" : "Ativar"}</button>
           </td></tr>`;
       })}</tbody></table>`}
-    ${dados && html`<p class="dica">Marque o que cada pessoa da equipe pode ver e usar. O admin vê tudo. Vale na hora.</p>`}
+    ${dados && html`<p class="dica">Marque o que cada pessoa da equipe pode ver e usar. O admin vê tudo. Vale na hora. Quem pode mexer em Tablets consegue autorizar tablets, e um tablet vê relatórios e cadastra clientes.</p>`}
   <//>`;
 }

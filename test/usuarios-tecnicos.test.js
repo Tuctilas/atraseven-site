@@ -194,6 +194,17 @@ describe("usuários do escritório", () => {
     expect((await consultar(tokenDe(novo.dados.link))).status).toBe(200);
   });
 
+  it("mandar ativo com o valor que a pessoa já tem não derruba o link pendente", async () => {
+    const ana = await entrarEscritorio();
+    const bia = await criarUsuario({ nome: "Bia", email: "bia@atraseven.com.br", papel: "equipe" });
+    const link = await criarTokenSenha(env, bia.id, "redefinicao");
+    expect((await chamar("PATCH", `/api/usuarios/${bia.id}`, { corpo: { ativo: true }, cookie: ana.cookie })).status).toBe(200);
+    expect((await consultar(link)).status).toBe(200);
+    // Mudar de verdade (desativar) derruba.
+    expect((await chamar("PATCH", `/api/usuarios/${bia.id}`, { corpo: { ativo: false }, cookie: ana.cookie })).status).toBe(200);
+    expect((await consultar(link)).status).toBe(404);
+  });
+
   it("recusa senha fácil de adivinhar na troca pelo admin", async () => {
     const { id, cookie } = await entrarEscritorio();
     const FACIL = { senha: "fácil de adivinhar: evite o nome da empresa, o seu e-mail, palavras como senha e sequências como 123456" };

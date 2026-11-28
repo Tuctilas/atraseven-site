@@ -97,12 +97,12 @@ export function registrar(add) {
     if (usuario.convite_pendente === 1) {
       throw new ErroHttp(409, "Este usuário ainda não criou a senha. Reenvie o convite.", { codigo: "convite_pendente" });
     }
-    return json(await mandarLinkDeSenha(env, url.origin, usuario, "redefinicao"));
+    return json(await mandarLinkDeSenha(env, url.origin, usuario, "redefinicao", { pelaAdmin: true }));
   });
 
   add("PATCH", "/api/usuarios/:id", ["admin"], async ({ request, env, params, sessao }) => {
     const id = idDaRota(params.id);
-    const alvo = await primeiroOu404(env, "SELECT id, email, papel FROM usuarios_escritorio WHERE id = ?", [id], "Usuário não encontrado.");
+    const alvo = await primeiroOu404(env, "SELECT id, email, papel, ativo FROM usuarios_escritorio WHERE id = ?", [id], "Usuário não encontrado.");
     const dados = await lerJson(request);
     const valores = textos(dados, { nome: { obrigatorio: true, max: 120 } }, { parcial: true });
     const proprio = id === sessao.refId;
@@ -124,7 +124,8 @@ export function registrar(add) {
       const ativo = booleano(dados, "ativo");
       if (!ativo && proprio) throw new ErroHttp(409, "Você não pode desativar o próprio usuário.", { codigo: "proprio_usuario" });
       valores.ativo = ativo ? 1 : 0;
-      derrubarLinks = true;
+      // Só derruba os links se o valor muda: mandar o mesmo valor não é nada.
+      if (valores.ativo !== alvo.ativo) derrubarLinks = true;
       if (!ativo) {
         derrubarOutrasSessoes = true;
         tiraAdmin = true;

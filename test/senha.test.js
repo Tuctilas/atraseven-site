@@ -170,6 +170,10 @@ describe("Esqueci minha senha", () => {
     expect(await esqueci("ANA@ATRASEVEN.COM.BR", "10.0.0.99")).toMatchObject({ status: 200, dados: { ok: true } });
     expect(emails).toHaveLength(3);
     expect(await tokens()).toHaveLength(3);
+    // Do 4º pedido em diante, a contagem do e-mail não sobe mais.
+    expect(await contagemDe(`esqueci-email:${u.email}`)).toBe(3);
+    await esqueci(u.email, "10.0.0.98");
+    expect(await contagemDe(`esqueci-email:${u.email}`)).toBe(3);
   });
 
   it("um pedido novo invalida o link anterior", async () => {
@@ -256,6 +260,21 @@ describe("tokens de senha", () => {
     // No computador local (desenvolvimento e E2E), http mesmo, com a porta.
     expect(linkDeSenha("http://localhost:8799", token)).toBe(`http://localhost:8799/sistema/#/senha/${token}`);
     expect(linkDeSenha("http://127.0.0.1:8788", token)).toBe(`http://127.0.0.1:8788/sistema/#/senha/${token}`);
+    // Fora do computador local, a porta some: o link é https://<hostname>.
+    expect(linkDeSenha("https://www.atraseven.com.br:8443", token)).toBe(`https://www.atraseven.com.br/sistema/#/senha/${token}`);
+  });
+
+  it("esqueci: quem ainda está com o convite pendente recebe um convite de 72 h, com a mesma resposta", async () => {
+    const { email } = await criarConvidado();
+    expect(await esqueci(email)).toMatchObject({ status: 200, dados: { ok: true } });
+    await vi.waitFor(() => expect(emails).toHaveLength(1));
+    const [mensagem] = emails;
+    expect(mensagem.subject).toBe("Seu acesso ao sistema da ATRA SEVEN");
+    expect(mensagem.text).toBe(TEXTO_CONVITE("Bia Convidada", `${BASE}/sistema/#/senha/${tokenDo(mensagem)}`));
+    const [linha] = await tokens();
+    expect(linha.finalidade).toBe("convite");
+    expect(horasAte(linha.expira_em)).toBeGreaterThan(71.99);
+    expect(await consultar(tokenDo(mensagem))).toMatchObject({ status: 200, dados: { finalidade: "convite" } });
   });
 
   it("uma SITE_URL esquecida (num .dev.vars antigo) não muda o link", async () => {
@@ -511,9 +530,9 @@ describe("convite e link de nova senha pela tela Usuários", () => {
     expect(r.dados).toEqual({ link: `${BASE}/sistema/#/senha/${token}`, email_enviado: true });
     expect(emails[0]).toMatchObject({ to: [bia.email], subject: "Criar uma senha nova" });
     expect(emails[0].text).toBe(
-      "Olá, Bia.\n\nRecebemos um pedido para criar uma senha nova no sistema da ATRA SEVEN. Abra o link abaixo (vale por 1 hora):\n\n" +
+      "Olá, Bia.\n\nO administrador do sistema da ATRA SEVEN enviou um link para você criar uma senha nova. Abra o link abaixo (vale por 1 hora):\n\n" +
         `${r.dados.link}\n\n` +
-        "Se não foi você, ignore este e-mail: sua senha atual continua valendo."
+        "Se você não esperava este e-mail, fale com o administrador."
     );
     expect((await definir({ token, senha: "chave-forte-2026" })).status).toBe(200);
     expect((await login(bia.email, bia.senha)).status).toBe(401);

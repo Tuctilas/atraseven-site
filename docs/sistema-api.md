@@ -170,8 +170,9 @@ com o admin, para ninguém conseguir se dar mais acesso.
 - **`<site>`** é a origem do próprio pedido: na produção, sempre
   `https://www.atraseven.com.br`, porque a API só atende ali (`HOSTS_DA_API`);
   no preview, o endereço do preview; no computador, o servidor local (por
-  exemplo `http://localhost:8788`). Fora de `localhost` e `127.0.0.1`, o link
-  sai sempre com `https`, mesmo que o pedido tenha chegado por `http`.
+  exemplo `http://localhost:8788`, com a porta). Fora de `localhost` e
+  `127.0.0.1`, o link sai sempre como `https://<hostname>`, sem porta, mesmo
+  que o pedido tenha chegado por `http` ou numa porta de teste.
 - **Validade:** convite, 72 h; senha nova ("Esqueci minha senha" ou link
   mandado pelo admin), 1 h. Cada link vale uma vez, só até vencer e só para
   usuário ativo. Um link novo para a mesma pessoa e a mesma finalidade
@@ -185,7 +186,8 @@ com o admin, para ninguém conseguir se dar mais acesso.
 - **Trocar a senha pelo admin, desativar ou reativar** (`PATCH
   /api/usuarios/:id` com `senha` ou `ativo`) derruba os links pendentes da
   pessoa (convite e senha nova), no mesmo lote: reativar não faz um link
-  antigo voltar a valer.
+  antigo voltar a valer. Mandar `ativo` com o valor que a pessoa já tem não
+  derruba os links.
 - **Criar a senha** (`POST /api/escritorio/senha`) é tudo ou nada: troca a
   senha, encerra **todas** as sessões da pessoa (inclusive as de 30 dias),
   derruba os outros links pendentes dela e marca o link como usado. Se o
@@ -196,7 +198,8 @@ com o admin, para ninguém conseguir se dar mais acesso.
   de usuário desativado, e sai antes do e-mail (o tempo também não revela
   quem tem acesso). Procurar a pessoa, criar o link e enviar acontecem depois
   da resposta. Sem a chave do Resend (`RESEND_API_KEY`), nada é criado nem
-  enviado.
+  enviado. Quem ainda está com o convite pendente (sem senha) recebe um
+  convite novo (72 h), no lugar da redefinição.
 - **Limites:** `esqueci` aceita 5 pedidos por hora por IP (o 6º recebe `429`
   "Muitos pedidos. Tente de novo em 1 hora.", sem contar o e-mail) e 3 por
   hora por e-mail (do 4º em diante, responde `200` igual, sem criar link nem
@@ -207,8 +210,9 @@ com o admin, para ninguém conseguir se dar mais acesso.
   de uma senha errada, no mesmo tempo.
 - **E-mails:** pelo Resend, em texto simples, com o remetente
   `Sistema ATRA SEVEN <sistema@envio.atraseven.com.br>`. O convite usa o
-  texto do convite (72 horas); o link de nova senha mandado pelo admin usa o
-  mesmo texto do "Esqueci minha senha" (1 hora).
+  texto do convite (72 horas); o link de nova senha mandado pelo admin tem
+  texto próprio (diz que foi o administrador, 1 hora); o "Esqueci minha senha"
+  pedido pela própria pessoa diz "Recebemos um pedido…" (1 hora).
 
 ### Tablets e usuários
 
