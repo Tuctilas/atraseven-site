@@ -6,7 +6,7 @@ import { json, lerJson, ErroHttp, ipDe } from "../http.js";
 import { texto } from "../validar.js";
 import { conferirSenha, derivar } from "../cripto.js";
 import { criarSessao, cookieSessao, encerrarSessao, encerrarSessoesDoUsuario, COOKIE_APAGAR, COOKIE_ANTIGO_APAGAR } from "../sessao.js";
-import { registrarTentativa, desfazerTentativa, limparTentativas, limparVencidos } from "../limites.js";
+import { registrarTentativa, desfazerTentativa, limparTentativas, limparVencidosSemFalhar } from "../limites.js";
 
 const QUINZE_MIN = 15 * 60 * 1000;
 const MAX_FALHAS = 5;
@@ -42,7 +42,6 @@ export function registrar(add) {
     // inventados não enche o banco).
     if ((await registrarTentativa(env, chaveIp, QUINZE_MIN, MAX_FALHAS)) > MAX_FALHAS) throw muitasTentativas();
     if ((await registrarTentativa(env, chaveEmail, QUINZE_MIN, MAX_FALHAS)) > MAX_FALHAS) throw muitasTentativas();
-    await limparVencidos(env);
 
     const usuario = await env.DB.prepare(
       "SELECT id, nome, senha_hash, senha_salt, papel FROM usuarios_escritorio WHERE email = ? AND ativo = 1"
@@ -61,6 +60,7 @@ export function registrar(add) {
     // "Manter conectado neste computador": só um true de verdade liga.
     const lembrar = dados.manter === true;
     const token = await criarSessao(env, "escritorio", usuario.id, { lembrar });
+    await limparVencidosSemFalhar(env);
     return json({ papel: "escritorio", nome: usuario.nome, admin: usuario.papel === "admin" }, 200, {
       "Set-Cookie": cookieSessao(token, "escritorio", lembrar),
     });

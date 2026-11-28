@@ -40,7 +40,7 @@ const tokenDo = (email) => email.text.match(/\/sistema\/#\/senha\/([0-9a-f]{64})
 const tokens = async () => (await env.DB.prepare("SELECT * FROM tokens_senha ORDER BY id").all()).results;
 const horasAte = (iso) => (Date.parse(iso) - Date.now()) / 3600000;
 const LINK_INVALIDO = { erro: "Este link não vale mais. Peça um novo.", codigo: "link_invalido" };
-const FACIL = { senha: "fácil de adivinhar: evite o nome da empresa, o seu e-mail e sequências como 123456" };
+const FACIL = { senha: "fácil de adivinhar: evite o nome da empresa, o seu e-mail, palavras como senha e sequências como 123456" };
 const contagemDe = async (chave) => (await env.DB.prepare("SELECT contagem FROM tentativas WHERE chave = ?").bind(chave).first())?.contagem;
 const TEXTO_CONVITE = (nome, link) =>
   `Olá, ${nome}.\n\nVocê foi convidado para o sistema de relatórios da ATRA SEVEN. Para criar sua senha, abra o link abaixo (vale por 72 horas):\n\n` +
@@ -311,10 +311,16 @@ describe("criar a senha pelo link", () => {
   it("senha com menos de 10 caracteres (ou mais de 200): 400 com campos.senha, e o link continua valendo", async () => {
     const u = await criarUsuario();
     const token = await criarTokenSenha(env, u.id, "redefinicao");
-    for (const senha of ["123456789", "x".repeat(201), 1234567890, undefined]) {
+    const casos = [
+      ["123456789", "mínimo de 10 caracteres"],
+      ["x".repeat(201), "máximo de 200 caracteres"],
+      [1234567890, "mínimo de 10 caracteres"],
+      [undefined, "mínimo de 10 caracteres"],
+    ];
+    for (const [senha, motivo] of casos) {
       const r = await definir({ token, senha });
       expect(r.status).toBe(400);
-      expect(r.dados.campos).toEqual({ senha: "mínimo de 10 caracteres" });
+      expect(r.dados.campos).toEqual({ senha: motivo });
     }
     expect((await consultar(token)).status).toBe(200);
   });

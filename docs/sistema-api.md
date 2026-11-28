@@ -194,7 +194,7 @@ espaços, ela não pode conter `atraseven`, a parte do e-mail antes do `@` (do
 dono da senha, quando ela tem 4 letras ou mais), `123456`, `senha`,
 `password`, `qwerty` ou `abcdef`, nem ser um caractere só repetido. Nesse
 caso, `campos.senha` é "fácil de adivinhar: evite o nome da empresa, o seu
-e-mail e sequências como 123456". A regra fica em `servidor/senha-regras.js`.
+e-mail, palavras como senha e sequências como 123456". Acima de 200 caracteres, `campos.senha` é "máximo de 200 caracteres". A regra fica em `servidor/senha-regras.js`.
 
 ### Permissões do tablet
 

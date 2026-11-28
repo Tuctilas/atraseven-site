@@ -41,9 +41,9 @@ export async function limparTentativas(env, chave) {
 
 /**
  * Apaga tentativas de mais de 1 dia (guardam IP e e-mail digitado), sessões
- * vencidas e códigos de ativação vencidos. Roda no login e na ativação de
- * tablet, depois do limite de tentativas: quem já está bloqueado não dispara
- * a limpeza a cada pedido.
+ * vencidas e códigos de ativação vencidos. Roda só depois de um login certo e de uma
+ * ativação de tablet certa (quem erra, ou está bloqueado, não varre a tabela
+ * a cada tentativa). Quem chama a protege com try/catch: ver limparVencidosSemFalhar.
  */
 export async function limparVencidos(env) {
   const agora = agoraIso();
@@ -52,4 +52,16 @@ export async function limparVencidos(env) {
     env.DB.prepare("DELETE FROM sessoes WHERE expira_em < ?").bind(agora),
     env.DB.prepare("DELETE FROM codigos_ativacao WHERE expira_em < ?").bind(agora),
   ]);
+}
+
+/**
+ * Limpeza que nunca atrapalha quem acabou de entrar: se falhar, só registra
+ * o tipo e a mensagem técnica no log (sem dado de pessoa) e segue.
+ */
+export async function limparVencidosSemFalhar(env) {
+  try {
+    await limparVencidos(env);
+  } catch (erro) {
+    console.error("[api] falha na limpeza de vencidos:", erro?.name, erro?.message);
+  }
 }

@@ -196,7 +196,7 @@ describe("usuários do escritório", () => {
 
   it("recusa senha fácil de adivinhar na troca pelo admin", async () => {
     const { id, cookie } = await entrarEscritorio();
-    const FACIL = { senha: "fácil de adivinhar: evite o nome da empresa, o seu e-mail e sequências como 123456" };
+    const FACIL = { senha: "fácil de adivinhar: evite o nome da empresa, o seu e-mail, palavras como senha e sequências como 123456" };
 
     // Na troca, vale o e-mail de quem tem a senha trocada.
     const bruno = await criarUsuario({ nome: "Bruno", email: "bruno.lima@atraseven.com.br", papel: "equipe" });

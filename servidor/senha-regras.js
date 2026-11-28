@@ -8,7 +8,8 @@
 export const SENHA_MIN = 10;
 export const SENHA_MAX = 200;
 export const SENHA_CURTA = "mínimo de 10 caracteres";
-export const SENHA_FACIL = "fácil de adivinhar: evite o nome da empresa, o seu e-mail e sequências como 123456";
+export const SENHA_LONGA = "máximo de 200 caracteres";
+export const SENHA_FACIL = "fácil de adivinhar: evite o nome da empresa, o seu e-mail, palavras como senha e sequências como 123456";
 const SEQUENCIAS = ["123456", "senha", "password", "qwerty", "abcdef"];
 
 /**
@@ -18,6 +19,7 @@ const SEQUENCIAS = ["123456", "senha", "password", "qwerty", "abcdef"];
  */
 export function senhaFraca(senha, email = "") {
   const s = String(senha).toLowerCase().replace(/\s+/g, "");
+  if (s === "") return true; // só espaços (inclusive os não separáveis)
   if (s.includes("atraseven")) return true;
   const usuario = String(email).toLowerCase().split("@")[0].replace(/\s+/g, "");
   if (usuario.length >= 4 && s.includes(usuario)) return true;
@@ -27,7 +29,8 @@ export function senhaFraca(senha, email = "") {
 
 /** A regra inteira: o motivo pelo qual a senha não serve (texto para campos.senha), ou null se ela serve. */
 export function problemaDaSenha(senha, email) {
-  if (typeof senha !== "string" || senha.length < SENHA_MIN || senha.length > SENHA_MAX) return SENHA_CURTA;
+  if (typeof senha !== "string" || senha.length < SENHA_MIN) return SENHA_CURTA;
+  if (senha.length > SENHA_MAX) return SENHA_LONGA;
   if (senhaFraca(senha, email)) return SENHA_FACIL;
   return null;
 }
