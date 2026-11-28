@@ -2658,6 +2658,8 @@ Em `index.html`:
     <a class="footer-adm" href="/sistema/#/entrar" rel="nofollow">Área restrita</a>
 ```
 
+- no topo, o ícone de conta (`nav-account`) também passa a abrir o login do escritório: `href="/sistema/#/entrar"`, com `aria-label` e `title` "Área restrita", e o comentário dele atualizado. O comentário sobre o acesso em `js/main.js` acompanha (só o comentário).
+
 ```bash
 git rm adm.html js/adm.js adm-teste.html js/adm-teste.js
 ```
