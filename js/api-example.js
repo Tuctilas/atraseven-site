@@ -33,13 +33,13 @@ const ALLOWED_ORIGINS = [
 ];
 
 const LOCALHOST_RE = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
-// Qualquer subdomínio do projeto no Cloudflare Pages (atraseven-site.pages.dev e previews)
+// Qualquer subdomínio do projeto no Cloudflare Pages (atraseven-site.pages.dev e previews).
+// (O antigo deploy em workers.dev saiu daqui: não responde mais e não deve
+// continuar liberado para chamar a API.)
 const PAGES_RE = /^https:\/\/([a-z0-9-]+\.)?atraseven-site\.pages\.dev$/;
-// Cloudflare Workers Static Assets — produção e previews do worker atraseven-site
-const WORKERS_RE = /^https:\/\/([a-z0-9-]+-)?atraseven-site\.studiodiamondstudio-diamondstudiodiamond-appstudiodiamondbr\.workers\.dev$/;
 app.use(cors({
   origin: (origin, callback) => {
-    if (!origin || ALLOWED_ORIGINS.includes(origin) || LOCALHOST_RE.test(origin) || PAGES_RE.test(origin) || WORKERS_RE.test(origin)) return callback(null, true);
+    if (!origin || ALLOWED_ORIGINS.includes(origin) || LOCALHOST_RE.test(origin) || PAGES_RE.test(origin)) return callback(null, true);
     callback(new Error("Origem não permitida pelo CORS"));
   },
   methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
@@ -66,11 +66,14 @@ const CONTACT_LIMITS = {
   email: 100, setor: 50, mensagem: 2000,
 };
 
-// Remove <>"' e caracteres de controle (CR incluso), preservando \n — a
-// mensagem é multilinha. O \r fora impede injeção de cabeçalho SMTP caso
-// algum campo pare num header de e-mail.
-function sanitize(value) {
-  return String(value).replace(/[<>"'\u0000-\u0009\u000B-\u001F\u007F]/g, "").trim();
+// Remove < > e caracteres de controle (CR incluso). Aspas e apóstrofos
+// ficam ("Sant'Ana", eixo de 2"): o e-mail vai em texto puro, e tirá-los só
+// estragava a mensagem. Só a mensagem é multilinha; nos campos de uma linha
+// (o nome vai para o assunto) a quebra de linha também sai, para não haver
+// injeção de cabeçalho.
+function sanitize(value, { multilinha = false } = {}) {
+  const proibidos = multilinha ? /[<>\u0000-\u0009\u000B-\u001F\u007F]/g : /[<>\u0000-\u001F\u007F]/g;
+  return String(value).replace(proibidos, "").trim();
 }
 
 function validateFields(body, limits) {
@@ -236,7 +239,7 @@ app.post("/api/contact", contactLimiter, async (req, res) => {
       telefone:  telefone  ? sanitize(telefone)  : "Não informado",
       email:     email     ? sanitize(email)     : "Não informado",
       setor:     setor     ? sanitize(setor)     : "Não informado",
-      mensagem:  sanitize(mensagem),
+      mensagem:  sanitize(mensagem, { multilinha: true }),
     };
 
     await enviarSolicitacao(s);
@@ -327,8 +330,27 @@ const MIME_IMAGENS = new Set([
 const upload = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: 5 * 1024 * 1024, files: 1 }, // 5 MB
-  fileFilter: (req, file, cb) => cb(null, MIME_IMAGENS.has(file.mimetype)),
+  fileFilter: (req, file, cb) => {
+    const aceito = MIME_IMAGENS.has(file.mimetype);
+    if (!aceito) req.formatoRecusado = file.mimetype || "desconhecido";
+    cb(null, aceito);
+  },
 });
+
+// Erros do multer (arquivo grande demais) e formato recusado viram
+// mensagens claras, em vez do "Erro interno." do handler final.
+function receberFoto(req, res, next) {
+  upload.single("photo")(req, res, (err) => {
+    if (err instanceof multer.MulterError && err.code === "LIMIT_FILE_SIZE") {
+      return res.status(413).json({ error: "A foto passa de 5 MB. Reduza o tamanho e envie de novo." });
+    }
+    if (err) return next(err);
+    if (req.formatoRecusado) {
+      return res.status(415).json({ error: "Formato não aceito. Envie JPG, PNG, WebP, GIF ou AVIF (fotos HEIC do iPhone precisam ser convertidas)." });
+    }
+    next();
+  });
+}
 
 // Hash descartável usado só para gastar o mesmo tempo de bcrypt quando o
 // e-mail não confere. Sem isto, e-mail errado responde em ~0,25s e e-mail
@@ -346,15 +368,25 @@ async function checkPassword(pw) {
   return bcrypt.compare(pw, hash);
 }
 
-function requireAuth(req, res, next) {
+// "Versão" da senha gravada no token: trocar a senha muda a versão, e os
+// tokens emitidos antes (outras sessões abertas, token vazado) deixam de
+// valer na hora, em vez de continuar valendo até expirar (8 h).
+const versaoSenha = (hash) => crypto.createHash("sha256").update(String(hash)).digest("hex").slice(0, 16);
+
+async function requireAuth(req, res, next) {
   const m = (req.headers.authorization || "").match(/^Bearer (.+)$/);
   if (!m) return res.status(401).json({ error: "Não autenticado." });
+  let dados;
   try {
-    req.admin = jwt.verify(m[1], JWT_SECRET);
-    next();
+    dados = jwt.verify(m[1], JWT_SECRET);
   } catch {
-    res.status(401).json({ error: "Sessão expirada. Entre novamente." });
+    return res.status(401).json({ error: "Sessão expirada. Entre novamente." });
   }
+  if (dados.pv !== versaoSenha(await effectiveHash())) {
+    return res.status(401).json({ error: "Sessão expirada. Entre novamente." });
+  }
+  req.admin = dados;
+  next();
 }
 
 // e-mail + senha -> token JWT
@@ -369,7 +401,7 @@ app.post("/api/admin/login", adminLimiter, async (req, res) => {
       : (await bcrypt.compare(password, HASH_DUMMY), false);
     if (!senhaOk) return res.status(401).json({ error: "E-mail ou senha inválidos." });
 
-    const token = jwt.sign({ sub: email, role: "admin" }, JWT_SECRET, { expiresIn: "8h" });
+    const token = jwt.sign({ sub: email, role: "admin", pv: versaoSenha(await effectiveHash()) }, JWT_SECRET, { expiresIn: "8h" });
     res.json({ token });
   } catch (e) {
     console.error("Erro no login ADM:", e.message);
@@ -378,7 +410,7 @@ app.post("/api/admin/login", adminLimiter, async (req, res) => {
 });
 
 // alterar a senha do admin (autenticado + confirma a senha atual)
-app.post("/api/admin/password", requireAuth, async (req, res) => {
+app.post("/api/admin/password", adminLimiter, requireAuth, async (req, res) => {
   try {
     const current = String(req.body.currentPassword || "");
     const next = String(req.body.newPassword || "");
@@ -394,7 +426,9 @@ app.post("/api/admin/password", requireAuth, async (req, res) => {
     const hash = await bcrypt.hash(next, 12);
     await store.setAdminSecret(encryptHash(hash));
     hashCache = { value: hash, at: Date.now() };
-    res.json({ ok: true });
+    // As outras sessões caíram com a troca; esta recebe um token novo.
+    const token = jwt.sign({ sub: req.admin.sub, role: "admin", pv: versaoSenha(hash) }, JWT_SECRET, { expiresIn: "8h" });
+    res.json({ ok: true, token });
   } catch (e) {
     console.error("Erro ao alterar senha ADM:", e.message);
     res.status(500).json({ error: "Erro ao alterar a senha." });
@@ -423,7 +457,7 @@ app.put("/api/admin/content", requireAuth, async (req, res) => {
 });
 
 // upload de foto (autenticado)
-app.post("/api/admin/upload", requireAuth, upload.single("photo"), async (req, res) => {
+app.post("/api/admin/upload", requireAuth, receberFoto, async (req, res) => {
   try {
     if (!req.file) return res.status(400).json({ error: "Envie uma imagem (campo 'photo')." });
     const safe = req.file.originalname.replace(/[^a-zA-Z0-9._-]/g, "_").slice(-60) || "foto.jpg";

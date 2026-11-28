@@ -120,6 +120,10 @@ body::before {
 @keyframes gearSpin    { from { transform: rotate(0deg); }   to { transform: rotate(360deg); } }
 @keyframes gearSpinRev { from { transform: rotate(0deg); }   to { transform: rotate(-360deg); } }
 @keyframes fadeUp      { from { opacity: 0; transform: translateY(60px); } to { opacity: 1; transform: translateY(0); } }
+/* Só movimento, sem opacidade: para o maior texto da primeira tela (o LCP
+   no celular). Começar invisível atrasava o LCP em até 4 s em celular lento,
+   porque o navegador só conta o elemento quando ele aparece. */
+@keyframes subirSuave  { from { transform: translateY(24px); } to { transform: translateY(0); } }
 @keyframes gridDrift   { from { transform: translate(0,0); } to { transform: translate(80px,80px); } }
 @keyframes orbFloat    { from { transform: translate(0,0) scale(1); } to { transform: translate(30px,-30px) scale(1.05); } }
 @keyframes pulse       { 0%,100% { opacity: 1; } 50% { opacity: 0.4; } }
@@ -380,7 +384,7 @@ nav {
   /* Encurtado (3rem → 2rem): como o conteúdo é ancorado embaixo, reduzir um
      espaço interno faz o título descer um pouco, sem mexer na chamada de baixo. */
   margin-bottom: 2rem;
-  animation: fadeUp 1.2s 0.2s cubic-bezier(0.16,1,0.3,1) both;
+  animation: subirSuave 1.2s 0.2s cubic-bezier(0.16,1,0.3,1) both;
 }
 .hero-actions {
   display: flex;
@@ -489,7 +493,8 @@ nav {
 /* Sem movimento para quem pede menos animação. */
 @media (prefers-reduced-motion: reduce) {
   .hero-scroll-icon,
-  .hero-scroll::after { animation: none; }
+  .hero-scroll::after,
+  .hero-sub { animation: none; }
 }
 
 /* ── BUTTONS ── */
@@ -698,9 +703,12 @@ footer { border-top:1px solid var(--border); padding:3rem var(--gutter); display
 .footer-links a:hover { color: var(--text); }
 .footer-copy { font-family:var(--font-cond); font-size:0.75rem; color:rgba(136,136,136,0.5); letter-spacing:0.08em; }
 .footer-right { display:flex; flex-direction:column; align-items:flex-end; gap:0.35rem; }
-.footer-dev { font-family:var(--font-cond); font-size:0.72rem; color:rgba(136,136,136,0.35); letter-spacing:0.06em; text-decoration:none; transition:color 0.2s; }
+/* Discretos, mas legíveis: --muted dá contraste de 5,5:1 sobre o branco
+   (o mínimo de acessibilidade é 4,5:1). O cinza translúcido de antes ficava
+   em ~1,4:1, praticamente invisível. */
+.footer-dev { font-family:var(--font-cond); font-size:0.72rem; color:var(--muted); letter-spacing:0.06em; text-decoration:none; transition:color 0.2s; }
 .footer-dev:hover { color:var(--accent); }
-.footer-adm { font-family:var(--font-cond); font-size:0.7rem; text-transform:uppercase; color:rgba(136,136,136,0.3); letter-spacing:0.08em; text-decoration:none; transition:color 0.2s; }
+.footer-adm { font-family:var(--font-cond); font-size:0.7rem; text-transform:uppercase; color:var(--muted); letter-spacing:0.08em; text-decoration:none; transition:color 0.2s; }
 .footer-adm:hover { color:var(--accent); }
 
 .whatsapp-float { position:fixed; bottom:2rem; right:2rem; z-index:300; width:56px; height:56px; background:#25d366; border-radius:50%; display:flex; align-items:center; justify-content:center; color:#fff; box-shadow:0 4px 20px rgba(37,211,102,0.35); transition:transform 0.2s, box-shadow 0.2s; }

@@ -157,6 +157,9 @@ export async function saveImage(buffer, name, mime) {
       ContentType: mime,
       // Impede que o navegador reinterprete o objeto como outro tipo
       ContentDisposition: "inline",
+      // O nome é único (leva a hora do envio) e o arquivo nunca muda: o
+      // navegador pode guardar por 1 ano sem perguntar de novo.
+      CacheControl: "public, max-age=31536000, immutable",
     }));
     return R2_PUBLIC_BASE + "/" + key;
   }

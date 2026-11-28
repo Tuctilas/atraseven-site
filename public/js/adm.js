@@ -19,6 +19,11 @@
   let presentation = [];
   let services = { 1: [], 2: [], 3: [], 4: [], 5: [], 6: [] };
   let uploadCtx = null;   // { type:'pres' } | { type:'svc', id }
+  // Fotos que estão no conteúdo publicado e fotos enviadas nesta sessão:
+  // ao salvar, as que saíram do site são apagadas do bucket (senão ficam
+  // públicas para sempre, para quem tiver o link).
+  let fotosPublicadas = new Set();
+  const fotosEnviadas = new Set();
 
   const login = $("login"), dash = $("dash"), savebar = $("savebar");
   const loginMsg = $("login-msg"), saveMsg = $("save-msg");
@@ -96,6 +101,7 @@
       for (let i = 1; i <= 6; i++) {
         services[i] = (Array.isArray(s[i]) ? s[i] : []).map((p) => ({ url: p.url, caption: p.caption || "", position: p.position || "50% 50%" }));
       }
+      fotosPublicadas = urlsDoConteudo(c);
       renderPhotos();
     } catch (e) {
       setMsg(saveMsg, "Erro ao carregar o conteúdo atual.", "err");
@@ -192,6 +198,56 @@
   }
   function swap(a, i, j) { const t = a[i]; a[i] = a[j]; a[j] = t; }
 
+  /** Todas as URLs de foto de um conteúdo (apresentação + serviços). */
+  function urlsDoConteudo(c) {
+    const urls = new Set((c.presentation || []).map((p) => p.url));
+    for (const lista of Object.values(c.services || {})) for (const p of lista || []) urls.add(p.url);
+    return urls;
+  }
+
+  /** Apaga do bucket uma foto que não está mais no site. Falhar aqui não atrapalha o salvamento. */
+  function apagarFoto(url) {
+    return fetch(API + "/api/admin/photo", {
+      method: "DELETE",
+      headers: { "Content-Type": "application/json", Authorization: "Bearer " + getToken() },
+      body: JSON.stringify({ url }),
+    }).catch(() => {});
+  }
+
+  /**
+   * Foto de celular passa fácil de 5 MB (o limite da API) e pesa no site.
+   * Reduz para no máximo 2000 px no lado maior e converte para JPEG quando
+   * a foto é grande ou é PNG pesado. GIF fica como está (pode ser animado).
+   * Se o navegador não conseguir ler a imagem, envia o original e a API
+   * explica o motivo.
+   */
+  const LADO_MAXIMO = 2000;
+  async function prepararImagem(file) {
+    if (file.type === "image/gif") return file;
+    let imagem;
+    try {
+      imagem = await createImageBitmap(file);
+    } catch (_) {
+      return file;
+    }
+    const maior = Math.max(imagem.width, imagem.height);
+    const precisa = maior > LADO_MAXIMO || file.size > 1024 * 1024 || (file.type === "image/png" && file.size > 300 * 1024);
+    if (!precisa) { imagem.close(); return file; }
+    const fator = Math.min(1, LADO_MAXIMO / maior);
+    const tela = document.createElement("canvas");
+    tela.width = Math.round(imagem.width * fator);
+    tela.height = Math.round(imagem.height * fator);
+    const ctx = tela.getContext("2d");
+    ctx.fillStyle = "#ffffff"; // fundo branco no lugar da transparência (JPEG não tem)
+    ctx.fillRect(0, 0, tela.width, tela.height);
+    ctx.drawImage(imagem, 0, 0, tela.width, tela.height);
+    imagem.close();
+    const blob = await new Promise((ok) => tela.toBlob(ok, "image/jpeg", 0.85));
+    if (!blob) return file;
+    const nome = (file.name || "foto").replace(/\.[^.]+$/, "") + ".jpg";
+    return new File([blob], nome, { type: "image/jpeg" });
+  }
+
   async function uploadOne(file) {
     const ctx = uploadCtx || { type: "pres" };
     const arr = ctx.type === "pres" ? presentation : services[ctx.id];
@@ -199,8 +255,10 @@
     if (arr.length >= max) {
       return setMsg(saveMsg, ctx.type === "pres" ? "Máximo de 10 fotos de apresentação." : "Máximo de 2 fotos neste serviço.", "err");
     }
+    setMsg(saveMsg, "Preparando imagem...", "");
+    const pronta = await prepararImagem(file);
     setMsg(saveMsg, "Enviando imagem...", "");
-    const fd = new FormData(); fd.append("photo", file);
+    const fd = new FormData(); fd.append("photo", pronta);
     try {
       const r = await fetch(API + "/api/admin/upload", {
         method: "POST", headers: { Authorization: "Bearer " + getToken() }, body: fd,
@@ -209,6 +267,7 @@
       const d = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(d.error || "Falha no upload.");
       arr.push({ url: d.url, caption: "", position: "50% 50%" });
+      fotosEnviadas.add(d.url);
       renderPhotos();
       setMsg(saveMsg, "Imagem adicionada — clique em Salvar para publicar.", "ok");
     } catch (e) {
@@ -240,6 +299,12 @@
       const s = d.content.services || {};
       for (let i = 1; i <= 6; i++) services[i] = Array.isArray(s[i]) ? s[i] : [];
       renderPhotos();
+      // Fotos que saíram do site (removidas ou enviadas e não usadas): apaga do bucket.
+      const atuais = urlsDoConteudo(d.content);
+      const sobrando = [...fotosPublicadas, ...fotosEnviadas].filter((u) => !atuais.has(u));
+      await Promise.all([...new Set(sobrando)].map(apagarFoto));
+      fotosPublicadas = atuais;
+      fotosEnviadas.clear();
       setMsg(saveMsg, "Salvo! As mudanças já estão no site.", "ok");
     } catch (e) {
       setMsg(saveMsg, e.message, "err");
@@ -271,8 +336,10 @@
         return onAuthFail();
       }
       if (!r.ok) throw new Error(d.error || "Falha ao alterar a senha.");
+      // A troca de senha derruba todas as sessões; a API devolve uma nova para esta.
+      if (d.token) setToken(d.token);
       $("pw-current").value = ""; $("pw-new").value = ""; $("pw-confirm").value = "";
-      setMsg(msg, "Senha alterada com sucesso.", "ok");
+      setMsg(msg, "Senha alterada. As outras sessões abertas foram encerradas.", "ok");
     } catch (e) {
       setMsg(msg, e.message, "err");
     } finally { btn.disabled = false; }

@@ -33,11 +33,17 @@ document.querySelectorAll('.reveal').forEach(el => revealObserver.observe(el));
    config.js. Sem sitekey, NADA de challenges.cloudflare.com é carregado —
    zero dependência de terceiros até a proteção estar de fato configurada.
    O formulário segue funcionando (a API também degrada aberta nesse caso).
-   config.js carrega antes deste arquivo, então a sitekey já está definida. */
+   config.js carrega antes deste arquivo, então a sitekey já está definida.
+
+   Só carrega quando o formulário chega perto da tela (ou recebe foco): o
+   script e a moldura do desafio (~30 KB) não disputam o carregamento da
+   primeira tela, e o widget já está pronto quando o visitante chega lá. */
 let turnstileWidgetId = null;
-(function carregarTurnstile() {
+let turnstileCarregado = false;
+function carregarTurnstile() {
   const sitekey = window.ATRA_TURNSTILE_SITEKEY;
-  if (!sitekey || !document.getElementById('ts-widget')) return;
+  if (turnstileCarregado || !sitekey || !document.getElementById('ts-widget')) return;
+  turnstileCarregado = true;
   const s = document.createElement('script');
   s.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
   s.async = true; s.defer = true;
@@ -51,6 +57,16 @@ let turnstileWidgetId = null;
     } catch (_) { /* indisponível — o form degrada aberto */ }
   };
   document.head.appendChild(s);
+}
+(function quandoChegarPerto() {
+  const form = document.querySelector('.contact-form');
+  if (!form || !window.ATRA_TURNSTILE_SITEKEY) return;
+  form.addEventListener('focusin', carregarTurnstile, { once: true });
+  if (!('IntersectionObserver' in window)) return carregarTurnstile();
+  const obs = new IntersectionObserver((entradas) => {
+    if (entradas.some((e) => e.isIntersecting)) { obs.disconnect(); carregarTurnstile(); }
+  }, { rootMargin: '600px 0px' });
+  obs.observe(form);
 })();
 
 async function submitForm() {
@@ -85,6 +101,14 @@ async function submitForm() {
   const tsToken = (window.turnstile && turnstileWidgetId !== null)
     ? window.turnstile.getResponse(turnstileWidgetId) : '';
 
+  // Com o anti-robô configurado, enviar antes de ele terminar só gera um
+  // "falhou, recarregue a página". Melhor pedir alguns segundos.
+  if (window.ATRA_TURNSTILE_SITEKEY && !tsToken) {
+    carregarTurnstile();
+    alert('Aguarde a verificação anti-robô terminar (logo acima do botão) e clique em Enviar de novo. Se ela não aparecer, fale conosco pelo WhatsApp.');
+    return;
+  }
+
   const btn = document.querySelector('.contact-form .btn-primary');
   if (btn) { btn.disabled = true; btn.textContent = 'Enviando...'; }
 
@@ -95,7 +119,9 @@ async function submitForm() {
       body: JSON.stringify({ nome, empresa, telefone, email, setor, mensagem, website, consent, "cf-turnstile-response": tsToken }),
     });
 
-    const data = await response.json();
+    // Um erro do servidor pode vir em HTML (ex.: proxy do Render): sem
+    // JSON, decide pelo status, em vez de dizer que não houve conexão.
+    const data = await response.json().catch(() => ({}));
 
     if (response.ok) {
       alert('Solicitação enviada com sucesso! Entraremos em contato em breve.');
