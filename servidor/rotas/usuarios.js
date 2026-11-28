@@ -10,9 +10,6 @@ import { stmtAtualizar, primeiroOu404, comAtivo } from "../db.js";
 
 const CAMPOS = "id, nome, email, ativo, papel";
 const PAPEIS = ["admin", "equipe"];
-// Rebaixar ou desativar só passa se sobrar outro admin ativo. A condição vai
-// no próprio UPDATE (e não numa consulta antes): dois admins que se
-// rebaixam ao mesmo tempo não deixam o sistema sem admin.
 /**
  * Sobra outro admin ativo além de `alvo` (uma coluna ou "?")? Rebaixar ou
  * desativar só passa com isso. A condição vai dentro dos próprios comandos

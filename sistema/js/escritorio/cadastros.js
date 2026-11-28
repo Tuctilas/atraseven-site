@@ -166,7 +166,7 @@ export function TelaUsuarios() {
           <td class="e-acoes-linha">
             <button class="botao botao-pequeno" onClick=${() => setEditando({ modo: "nome", usuario: u })}>Renomear</button>
             <button class="botao botao-pequeno" onClick=${() => setEditando({ modo: "senha", usuario: u })}>Trocar senha</button>
-            <button class="botao botao-pequeno" onClick=${() => executar(() => api.patch(`/api/usuarios/${u.id}`, { papel: u.papel === "admin" ? "equipe" : "admin" }), u.papel === "admin" ? `${u.nome} agora é da equipe.` : `${u.nome} agora é admin.`, recarregar)}>${u.papel === "admin" ? "Tornar equipe" : "Tornar admin"}</button>
+            <button class="botao botao-pequeno" onClick=${() => (u.papel === "admin" || confirm(`${u.nome} vai poder mudar tudo, inclusive o site, os usuários e os tablets. Continuar?`)) && executar(() => api.patch(`/api/usuarios/${u.id}`, { papel: u.papel === "admin" ? "equipe" : "admin" }), u.papel === "admin" ? `${u.nome} agora é da equipe.` : `${u.nome} agora é admin.`, recarregar)}>${u.papel === "admin" ? "Tornar equipe" : "Tornar admin"}</button>
             <button class="botao botao-pequeno" onClick=${() => executar(() => api.patch(`/api/usuarios/${u.id}`, { ativo: !u.ativo }), u.ativo ? "Usuário desativado." : "Usuário ativado.", recarregar)}>${u.ativo ? "Desativar" : "Ativar"}</button>
           </td></tr>`
       )}</tbody></table>`}

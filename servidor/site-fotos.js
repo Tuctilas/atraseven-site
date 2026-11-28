@@ -22,7 +22,7 @@ export function nomeSaneado(nomeOriginal) {
   const semExtensao = String(nomeOriginal ?? "").replace(/\.[^.]*$/, "");
   const limpo = semExtensao
     .normalize("NFD")
-    .replace(/[̀-ͯ]/g, "")
+    .replace(/[\u0300-\u036f]/g, "")
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "")

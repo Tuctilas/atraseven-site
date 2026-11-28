@@ -3,10 +3,6 @@ import cors from "cors";
 import dotenv from "dotenv";
 import rateLimit from "express-rate-limit";
 import nodemailer from "nodemailer";
-import jwt from "jsonwebtoken";
-import bcrypt from "bcryptjs";
-import multer from "multer";
-import crypto from "crypto";
 import * as store from "./store.js";
 
 dotenv.config();
@@ -258,225 +254,23 @@ app.post("/api/contact", contactLimiter, async (req, res) => {
 });
 
 /* ════════════════════════════════════════════════════════════
-   ÁREA ADM — conteúdo editável, autenticação e upload de fotos
+   ADM ANTIGO — desligado
+   A edição do site agora é feita no sistema (tela Site). Estas rotas
+   não fazem mais nada: nem login, nem senha, nem acesso ao bucket,
+   que hoje é usado pelo site novo.
    ════════════════════════════════════════════════════════════ */
 
-const ADMIN_EMAIL = (process.env.ADMIN_EMAIL || process.env.CONTACT_EMAIL || "vendas@atraseven.com.br")
-  .toLowerCase().trim();
-const ADMIN_PASSWORD_HASH = process.env.ADMIN_PASSWORD_HASH || "";
-
-// Sem JWT_SECRET no ambiente, usa um segredo aleatório desta execução: as sessões
-// caem a cada restart, mas nunca há um segredo previsível/público assinando tokens.
-const JWT_SECRET = process.env.JWT_SECRET || crypto.randomBytes(32).toString("hex");
-if (!process.env.JWT_SECRET) {
-  console.warn("[ADM] JWT_SECRET não definido — usando segredo aleatório desta execução. Defina JWT_SECRET no ambiente.");
-}
-
-/* ── senha do admin: hash efetivo + cifragem do hash salvo ──
-   A senha pode ser trocada pela área ADM (POST /api/admin/password). O novo
-   hash bcrypt é persistido pelo store, mas CIFRADO com AES-GCM: assim ele
-   nunca vaza, mesmo que o objeto do bucket seja lido. A chave deriva do
-   JWT_SECRET (que já precisa ser estável em produção) — se o JWT_SECRET
-   mudar, o hash salvo deixa de decifrar e o login cai no ADMIN_PASSWORD_HASH
-   do ambiente. Por isso a troca de senha SÓ persiste se JWT_SECRET estiver
-   definido no Render. */
-const ADMIN_ENC_KEY = crypto.createHash("sha256").update("atra-admin-hash:" + JWT_SECRET).digest();
-
-function encryptHash(hash) {
-  const iv = crypto.randomBytes(12);
-  const c = crypto.createCipheriv("aes-256-gcm", ADMIN_ENC_KEY, iv);
-  const ct = Buffer.concat([c.update(String(hash), "utf8"), c.final()]);
-  return [iv.toString("base64"), c.getAuthTag().toString("base64"), ct.toString("base64")].join(".");
-}
-function decryptHash(blob) {
-  try {
-    const [ivB, tagB, ctB] = String(blob).split(".");
-    if (!ivB || !tagB || !ctB) return "";
-    const d = crypto.createDecipheriv("aes-256-gcm", ADMIN_ENC_KEY, Buffer.from(ivB, "base64"));
-    d.setAuthTag(Buffer.from(tagB, "base64"));
-    return Buffer.concat([d.update(Buffer.from(ctB, "base64")), d.final()]).toString("utf8");
-  } catch { return ""; }
-}
-
-// Hash em vigor: o salvo pela área ADM tem prioridade; na falta, o do
-// ambiente. Cacheado por 10s para não consultar o store a cada login.
-let hashCache = { value: null, at: 0 };
-async function effectiveHash() {
-  const now = Date.now();
-  if (hashCache.value !== null && now - hashCache.at < 10000) return hashCache.value;
-  let stored = "";
-  try { stored = decryptHash(await store.getAdminSecret()); } catch { /* store fora do ar → env */ }
-  const h = stored || ADMIN_PASSWORD_HASH;
-  hashCache = { value: h, at: now };
-  return h;
-}
-
-const adminLimiter = rateLimit({
-  windowMs: 15 * 60 * 1000,
-  max: 10,
-  message: { error: "Muitas tentativas. Tente novamente em 15 minutos." },
-  standardHeaders: true,
-  legacyHeaders: false,
+app.use("/api/admin", (req, res) => {
+  res.status(410).json({ error: "A edição do site agora é feita no sistema: www.atraseven.com.br/sistema/#/site" });
 });
 
-// Lista de permissão de formatos raster. NÃO usar /^image\//: isso aceita
-// image/svg+xml, e SVG carrega <script> — vira XSS armazenado servido pelo
-// domínio público do bucket. O mimetype vem do cliente, então isto é só a
-// primeira barreira; a segunda é o ContentType fixo no store.
-const MIME_IMAGENS = new Set([
-  "image/jpeg", "image/png", "image/gif", "image/webp", "image/avif",
-]);
-
-const upload = multer({
-  storage: multer.memoryStorage(),
-  limits: { fileSize: 5 * 1024 * 1024, files: 1 }, // 5 MB
-  fileFilter: (req, file, cb) => {
-    const aceito = MIME_IMAGENS.has(file.mimetype);
-    if (!aceito) req.formatoRecusado = file.mimetype || "desconhecido";
-    cb(null, aceito);
-  },
-});
-
-// Erros do multer (arquivo grande demais) e formato recusado viram
-// mensagens claras, em vez do "Erro interno." do handler final.
-function receberFoto(req, res, next) {
-  upload.single("photo")(req, res, (err) => {
-    if (err instanceof multer.MulterError && err.code === "LIMIT_FILE_SIZE") {
-      return res.status(413).json({ error: "A foto passa de 5 MB. Reduza o tamanho e envie de novo." });
-    }
-    if (err) return next(err);
-    if (req.formatoRecusado) {
-      return res.status(415).json({ error: "Formato não aceito. Envie JPG, PNG, WebP, GIF ou AVIF (fotos HEIC do iPhone precisam ser convertidas)." });
-    }
-    next();
-  });
-}
-
-// Hash descartável usado só para gastar o mesmo tempo de bcrypt quando o
-// e-mail não confere. Sem isto, e-mail errado responde em ~0,25s e e-mail
-// certo em ~1s, e a diferença entrega qual é a conta do admin.
-const HASH_DUMMY = bcrypt.hashSync(crypto.randomBytes(32).toString("hex"), 10);
-
-// Sem hash configurado o acesso fica bloqueado (fail closed) — nunca há senha padrão.
-async function checkPassword(pw) {
-  const hash = await effectiveHash();
-  if (!hash) {
-    console.error("[ADM] Sem senha configurada (nem salva nem em ADMIN_PASSWORD_HASH) — acesso administrativo bloqueado.");
-    await bcrypt.compare(pw, HASH_DUMMY);
-    return false;
-  }
-  return bcrypt.compare(pw, hash);
-}
-
-// "Versão" da senha gravada no token: trocar a senha muda a versão, e os
-// tokens emitidos antes (outras sessões abertas, token vazado) deixam de
-// valer na hora, em vez de continuar valendo até expirar (8 h).
-const versaoSenha = (hash) => crypto.createHash("sha256").update(String(hash)).digest("hex").slice(0, 16);
-
-async function requireAuth(req, res, next) {
-  const m = (req.headers.authorization || "").match(/^Bearer (.+)$/);
-  if (!m) return res.status(401).json({ error: "Não autenticado." });
-  let dados;
-  try {
-    dados = jwt.verify(m[1], JWT_SECRET);
-  } catch {
-    return res.status(401).json({ error: "Sessão expirada. Entre novamente." });
-  }
-  if (dados.pv !== versaoSenha(await effectiveHash())) {
-    return res.status(401).json({ error: "Sessão expirada. Entre novamente." });
-  }
-  req.admin = dados;
-  next();
-}
-
-// e-mail + senha -> token JWT
-app.post("/api/admin/login", adminLimiter, async (req, res) => {
-  try {
-    const email = String(req.body.email || "").toLowerCase().trim();
-    const password = String(req.body.password || "");
-    // Sem curto-circuito: bcrypt roda mesmo com e-mail errado (contra o
-    // hash descartável), para que as duas respostas levem o mesmo tempo.
-    const senhaOk = email === ADMIN_EMAIL
-      ? await checkPassword(password)
-      : (await bcrypt.compare(password, HASH_DUMMY), false);
-    if (!senhaOk) return res.status(401).json({ error: "E-mail ou senha inválidos." });
-
-    const token = jwt.sign({ sub: email, role: "admin", pv: versaoSenha(await effectiveHash()) }, JWT_SECRET, { expiresIn: "8h" });
-    res.json({ token });
-  } catch (e) {
-    console.error("Erro no login ADM:", e.message);
-    res.status(500).json({ error: "Erro interno." });
-  }
-});
-
-// alterar a senha do admin (autenticado + confirma a senha atual)
-app.post("/api/admin/password", adminLimiter, requireAuth, async (req, res) => {
-  try {
-    const current = String(req.body.currentPassword || "");
-    const next = String(req.body.newPassword || "");
-    if (next.length < 10) return res.status(400).json({ error: "A nova senha precisa ter ao menos 10 caracteres." });
-    if (next.length > 200) return res.status(400).json({ error: "Senha muito longa." });
-    // "atual" na mensagem: o front distingue disto uma sessão expirada (401 do requireAuth).
-    if (!(await checkPassword(current))) return res.status(401).json({ error: "Senha atual incorreta." });
-    if (!process.env.JWT_SECRET) {
-      // Sem JWT_SECRET fixo, a chave de cifragem muda a cada restart e a nova
-      // senha se perderia silenciosamente. Melhor recusar e avisar.
-      return res.status(503).json({ error: "Defina JWT_SECRET no servidor antes de trocar a senha (senão a mudança não persiste)." });
-    }
-    const hash = await bcrypt.hash(next, 12);
-    await store.setAdminSecret(encryptHash(hash));
-    hashCache = { value: hash, at: Date.now() };
-    // As outras sessões caíram com a troca; esta recebe um token novo.
-    const token = jwt.sign({ sub: req.admin.sub, role: "admin", pv: versaoSenha(hash) }, JWT_SECRET, { expiresIn: "8h" });
-    res.json({ ok: true, token });
-  } catch (e) {
-    console.error("Erro ao alterar senha ADM:", e.message);
-    res.status(500).json({ error: "Erro ao alterar a senha." });
-  }
-});
-
-// conteúdo público
+// conteúdo público (leitura)
 app.get("/api/content", async (req, res) => {
   try {
     res.json(await store.getContent());
   } catch (e) {
     console.error("Erro ao carregar conteúdo:", e.message);
     res.status(500).json({ error: "Erro ao carregar conteúdo." });
-  }
-});
-
-// salvar conteúdo (autenticado) — o store normaliza/sanea a estrutura
-app.put("/api/admin/content", requireAuth, async (req, res) => {
-  try {
-    const saved = await store.saveContent(req.body || {});
-    res.json({ ok: true, content: saved });
-  } catch (e) {
-    console.error("Erro ao salvar conteúdo:", e.message);
-    res.status(500).json({ error: "Erro ao salvar." });
-  }
-});
-
-// upload de foto (autenticado)
-app.post("/api/admin/upload", requireAuth, receberFoto, async (req, res) => {
-  try {
-    if (!req.file) return res.status(400).json({ error: "Envie uma imagem (campo 'photo')." });
-    const safe = req.file.originalname.replace(/[^a-zA-Z0-9._-]/g, "_").slice(-60) || "foto.jpg";
-    const url = await store.saveImage(req.file.buffer, safe, req.file.mimetype);
-    res.json({ url });
-  } catch (e) {
-    console.error("Erro no upload:", e.message);
-    res.status(500).json({ error: "Erro ao enviar a imagem." });
-  }
-});
-
-// excluir foto (autenticado)
-app.delete("/api/admin/photo", requireAuth, async (req, res) => {
-  try {
-    await store.deleteImage(String(req.body.url || ""));
-    res.json({ ok: true });
-  } catch (e) {
-    console.error("Erro ao excluir foto:", e.message);
-    res.status(500).json({ error: "Erro ao excluir a imagem." });
   }
 });
 

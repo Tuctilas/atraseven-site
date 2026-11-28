@@ -120,6 +120,10 @@ A API (`js/api-example.js`, Express) roda no **Render** e hoje cuida só do
 `docs/superpowers/specs/2026-11-28-site-dentro-do-sistema-design.md`). A
 edição do site (contato e fotos) é a tela **Site** do sistema
 (`/sistema/#/site`); o antigo `adm.html` redireciona para lá.
+As rotas do ADM antigo (`/api/admin/*`) respondem **410** desde esta
+mudança: o Render só atende o formulário de contato (`POST /api/contact`)
+e a leitura pública `GET /api/content`. Assim ele não consegue mais apagar
+nem trocar fotos do bucket que o site novo usa.
 
 > **O envio de e-mail NÃO usa SMTP em produção.** A saída SMTP é bloqueada
 > na rede do Render: a conexão com `mail.atraseven.com.br:587` fica
@@ -190,9 +194,8 @@ node -e "console.log(require('bcryptjs').compareSync(process.argv[1],process.arg
 |---|---|---|
 | `api-example.js` | `app.set("trust proxy", 1)` | Sem isto, atrás do Render todos os visitantes compartilham um `req.ip` e os rate limits viram um balde global: 5 contatos/hora no site inteiro, e qualquer um tranca o login do ADM |
 | `_headers` | `script-src` sem `'unsafe-inline'` | Não há `<script>` inline nem `onclick=` no HTML. Se voltar um handler inline ele para de funcionar — corrija o HTML, não afrouxe a CSP |
-| `api-example.js` / `store.js` | Lista de permissão de MIME, sem SVG | `/^image\//` aceitaria `image/svg+xml`, e SVG executa `<script>` no domínio público do bucket |
+| `store.js` | Lista de permissão de MIME, sem SVG | `/^image\//` aceitaria `image/svg+xml`, e SVG executa `<script>` no domínio público do bucket |
 | `store.js` | `deleteImage` exige prefixo `photos/` | Sem isso a rota de excluir foto apaga qualquer chave do bucket, inclusive o `content.json`, que é o "banco" do site |
-| `api-example.js` | `bcrypt` roda mesmo com e-mail errado | Sem o hash descartável, e-mail certo responde em ~1s e errado em ~0,25s, revelando qual é a conta do admin |
 | `api-example.js` | `requireTLS: true` no SMTP | Sem isso, se o servidor não oferecer STARTTLS a senha SMTP viaja em texto puro |
 | `api-example.js` | `app.disable("x-powered-by")` | Não anunciar o framework/versão para casamento com CVEs |
 | `api-example.js` | Handlers 404 e de erro em JSON | Sem eles, o Express responde a página HTML "Cannot GET" e transforma a rejeição de CORS num 500 com stack |
@@ -298,7 +301,7 @@ Decisões que não devem ser desfeitas:
 | `sistema/js/escritorio/app.js` | O menu reconta os não vistos a cada troca de tela e ao abrir um relatório | Abrir o relatório é o que o marca como visto; contar só de minuto em minuto deixava o número errado |
 | `playwright.config.mjs` | E2E no Edge do PC (`channel: "msedge"`), com banco próprio em `.wrangler/e2e` | Nada de navegador baixado, e os testes nunca mexem no banco de desenvolvimento |
 | `servidor/rotas/usuarios.js` | A regra do último admin ativo fica dentro dos comandos (`UPDATE` e `DELETE` das sessões, no mesmo lote) | Dois admins que se rebaixam ao mesmo tempo não deixam o sistema sem admin, e trocar a senha sempre derruba as sessões antigas (os dois comandos valem juntos) |
-| `servidor/site-versoes.js` | A importação só grava o padrão se o `content.json` não existir; erro ao ler o bucket, ou fotos no arquivo que não batem com `SITE_R2DEV_ANTIGO`, não grava nada | Gravar o padrão num erro passageiro faria o site perder as fotos (a tabela deixaria de estar vazia, e a primeira publicação apagaria as fotos sem uso) |
+| `servidor/site-versoes.js` | A importação só grava o padrão se o `content.json` não existir **ou não for JSON válido**; erro ao ler o bucket, ou fotos no arquivo que não batem com `SITE_R2DEV_ANTIGO`, não grava nada | Gravar o padrão num erro passageiro faria o site perder as fotos (a tabela deixaria de estar vazia, e a primeira publicação apagaria as fotos sem uso) |
 | `servidor/site-fotos.js` | A limpeza só apaga foto que nenhuma versão guardada usa e que foi enviada há mais de 24 h; sem versões, não apaga nada | Restaurar nunca aponta para foto apagada, e foto enviada e ainda não publicada não some |
 | `functions/fotos/[arquivo].js` | Fotos do site servidas fora da `/api` | A API responde com `noindex` e `no-store`; foto pública precisa de cache longo |
 

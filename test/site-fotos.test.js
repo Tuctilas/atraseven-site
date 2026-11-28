@@ -117,10 +117,15 @@ describe("limpeza das fotos sem uso", () => {
     const recenteSemUso = `${Date.now()}-0000aaaa-nova.jpg`; // enviada agora, ainda não publicada
     const antigaUsada = "1000000000001-usada.jpg";
     for (const nome of [antigaSemUso, recenteSemUso, antigaUsada]) await guardar(nome);
+    // Arquivos da raiz do bucket (conteúdo e senha do ADM antigo) nunca entram na limpeza.
+    await env.SITE.put("content.json", "{}");
+    await env.SITE.put("admin.json", "segredo-antigo");
     const v = await versaoAtual();
     const conteudo = { ...v.conteudo, apresentacao: [{ url: `/fotos/${antigaUsada}`, legenda: "", posicao: "50% 50%" }] };
     expect((await publicar(v.id, conteudo)).status).toBe(200);
     expect(await nomesNoBucket()).toEqual([antigaUsada, recenteSemUso].sort());
+    expect(await env.SITE.get("content.json")).not.toBeNull();
+    expect(await env.SITE.get("admin.json")).not.toBeNull();
   });
 
   it("foto que só uma versão antiga usa continua no bucket, e restaurar a traz de volta", async () => {

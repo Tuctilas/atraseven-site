@@ -1,6 +1,6 @@
 import { env } from "cloudflare:test";
 import { describe, it, expect } from "vitest";
-import { chamar, entrarEscritorio, ativarTablet, criarTecnico } from "./ajuda.js";
+import { chamar, cookieDe, criarUsuario, entrarEscritorio, ativarTablet, criarTecnico } from "./ajuda.js";
 
 describe("usuários do escritório", () => {
   it("cria usuário, que consegue entrar", async () => {
@@ -42,6 +42,21 @@ describe("usuários do escritório", () => {
     const login = (senha) => chamar("POST", "/api/escritorio/login", { corpo: { email: ana.email, senha } });
     expect((await login(ana.senha)).status).toBe(401);
     expect((await login("senha-nova-456")).status).toBe(200);
+    expect((await chamar("GET", "/api/sessao", { cookie: ana.cookie })).status).toBe(200);
+  });
+
+  it("trocar a senha de alguém derruba todas as sessões dessa pessoa, e só as dela", async () => {
+    const ana = await entrarEscritorio();
+    const bia = await criarUsuario({ nome: "Bia", email: "bia@atraseven.com.br", senha: "senha-da-bia-123", papel: "equipe" });
+    const entrar = (corpo) => chamar("POST", "/api/escritorio/login", { corpo: { email: bia.email, senha: bia.senha, ...corpo } });
+    const longa = cookieDe((await entrar({ manter: true })).res);
+    const curta = cookieDe((await entrar({})).res);
+    expect((await chamar("GET", "/api/sessao", { cookie: longa })).status).toBe(200);
+    expect((await chamar("GET", "/api/sessao", { cookie: curta })).status).toBe(200);
+    const troca = await chamar("PATCH", `/api/usuarios/${bia.id}`, { corpo: { senha: "senha-nova-456" }, cookie: ana.cookie });
+    expect(troca.status).toBe(200);
+    expect((await chamar("GET", "/api/sessao", { cookie: longa })).status).toBe(401);
+    expect((await chamar("GET", "/api/sessao", { cookie: curta })).status).toBe(401);
     expect((await chamar("GET", "/api/sessao", { cookie: ana.cookie })).status).toBe(200);
   });
 
