@@ -115,15 +115,19 @@ function App() {
 
   // Link de criar senha (convite ou "Esqueci minha senha"): abre sem sessão
   // e também por cima da sessão do escritório, porque o link pode ser de
-  // outra pessoa no mesmo computador. Num tablet ativado, não: a credencial
-  // do tablet seria trocada pela sessão da pessoa.
+  // outra pessoa no mesmo computador (a tela avisa que a sessão vai trocar).
+  // Num tablet ativado, não: a credencial do tablet seria trocada pela
+  // sessão da pessoa.
   if (rotaEscritorio?.nome === "senha" && sessao?.papel !== "tablet") {
     return html`<${TelaCriarSenha}
       key=${rotaEscritorio.token}
       token=${rotaEscritorio.token}
+      conectado=${sessao?.nome ?? null}
       aoEntrar=${(s) => {
         entrou(s);
-        irPara("#/relatorios");
+        // replace, e não irPara: o endereço com o token sai do histórico, e o
+        // Voltar não abre de novo o link que acabou de ser usado.
+        location.replace("#/relatorios");
       }}
     />`;
   }

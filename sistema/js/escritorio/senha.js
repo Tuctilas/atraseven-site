@@ -7,9 +7,8 @@
 import { html, useState } from "../preact.js";
 import { api } from "../servicos.js";
 import { useCarga, Carregando, ErroCarga } from "../componentes.js";
-import { CaixaManter } from "./entrar.js";
-
-const Marca = () => html`<div class="marca"><img src="./icones/logo-marca.svg" alt="" width="61" height="56" /><span>ATRA <b>SEVEN</b></span></div>`;
+import { CaixaManter, Marca } from "./entrar.js";
+import { avisoDeTroca } from "./regras.js";
 
 export function TelaEsqueci() {
   const [email, setEmail] = useState("");
@@ -54,8 +53,12 @@ const BOAS_VINDAS = {
   redefinicao: (nome) => `Olá, ${nome}. Crie uma senha nova para entrar no sistema.`,
 };
 
-/** aoEntrar(sessao): a senha foi criada e a sessão já começou (a mesma resposta do login). */
-export function TelaCriarSenha({ token, aoEntrar }) {
+/**
+ * aoEntrar(sessao): a senha foi criada e a sessão já começou (a mesma
+ * resposta do login). conectado: o nome de quem está conectado neste
+ * computador, se houver; ao salvar, a sessão passa a ser do dono do link.
+ */
+export function TelaCriarSenha({ token, conectado = null, aoEntrar }) {
   const consulta = useCarga(() => api.post("/api/escritorio/senha/consultar", { token }), [token]);
   const [senha, setSenha] = useState("");
   const [repetida, setRepetida] = useState("");
@@ -91,7 +94,9 @@ export function TelaCriarSenha({ token, aoEntrar }) {
     conteudo = html`<${Carregando} />`;
   } else {
     titulo = TITULO[link.finalidade];
+    const troca = avisoDeTroca(conectado, link.nome);
     conteudo = html`<p>${BOAS_VINDAS[link.finalidade](link.nome)}</p>
+      ${troca && html`<p class="alerta">${troca}</p>`}
       <form class="formulario" onSubmit=${salvar}>
         <label class="campo"><span class="campo-rotulo">Senha nova (mínimo de 10 caracteres)</span>
           <input class="entrada" type="password" autocomplete="new-password" required minlength="10" maxlength="200" value=${senha} onInput=${(e) => setSenha(e.currentTarget.value)} />

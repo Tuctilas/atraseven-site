@@ -5,6 +5,10 @@
 import { html, useState } from "../preact.js";
 import { api } from "../servicos.js";
 
+/** A marca no topo das telas de entrada (login, "Esqueci minha senha" e criar senha), com a logo do tema. */
+export const Marca = () =>
+  html`<div class="marca"><img class="logo-claro" src="./icones/logo-marca.svg" alt="" width="61" height="56" /><img class="logo-escuro" src="./icones/logo-marca-escuro.svg" alt="" width="61" height="56" /><span>ATRA <b>SEVEN</b></span></div>`;
+
 /** "Manter conectado neste computador": o mesmo texto no login e ao criar a senha pelo link. */
 export function CaixaManter({ marcada, aoMudar }) {
   return html`<label class="e-manter">
@@ -33,7 +37,7 @@ export function TelaEntrar({ aoEntrar, aviso = null }) {
   }
 
   return html`<main class="tela tela-estreita e-entrada">
-    <div class="marca"><img class="logo-claro" src="./icones/logo-marca.svg" alt="" width="61" height="56" /><img class="logo-escuro" src="./icones/logo-marca-escuro.svg" alt="" width="61" height="56" /><span>ATRA <b>SEVEN</b></span></div>
+    <${Marca} />
     <h1 class="titulo-tela">Escritório</h1>
     ${aviso && html`<p class="alerta" role="alert">${aviso}</p>`}
     <form class="formulario" onSubmit=${entrar}>

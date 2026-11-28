@@ -1,12 +1,15 @@
 /**
  * escritorio/cadastros.js | Técnicos, tablets e usuários do escritório.
  * Nada é apagado: técnicos e usuários são desativados; tablets, revogados.
+ * Usuário novo recebe um convite e cria a própria senha; o admin vê o link,
+ * para mandar pelo WhatsApp se o e-mail não chegar.
  */
 import { html, useState } from "../preact.js";
 import { api, avisar } from "../servicos.js";
 import { dataHora, haQuanto } from "../formato.js";
 import { useCarga, Carregando, ErroCarga } from "../componentes.js";
 import { Pagina, Formulario } from "./ui.js";
+import { situacaoDoUsuario, botaoDeLink, textosDoLink } from "./regras.js";
 
 /** Executa uma ação da lista, avisa o resultado e recarrega. */
 async function executar(fazer, aviso, recarregar) {
@@ -129,46 +132,117 @@ export function TelaTablets() {
 
 const ROTULO_PAPEL = { admin: "Admin", equipe: "Equipe" };
 
+/** Usuário novo: só nome e e-mail. A pessoa cria a própria senha pelo convite. */
 const CAMPOS_USUARIO = [
   { nome: "nome", rotulo: "Nome", obrigatorio: true, max: 120 },
   { nome: "email", rotulo: "E-mail", tipo: "email", obrigatorio: true, max: 200 },
-  { nome: "senha", rotulo: "Senha (mínimo 10 caracteres)", tipo: "senha", obrigatorio: true, max: 200 },
 ];
+
+/**
+ * O link que acabou de ser criado (convite ou senha nova): diz se o e-mail
+ * saiu e mostra o link, para o admin mandar pelo WhatsApp.
+ * resultado: { finalidade, nome, email, link, email_enviado }
+ */
+function CartaoDoLink({ resultado, aoFechar }) {
+  const { titulo, envio, whatsapp } = textosDoLink(resultado);
+
+  async function copiar() {
+    try {
+      await navigator.clipboard.writeText(resultado.link);
+      avisar("Link copiado.", "ok");
+    } catch {
+      // Sem permissão para copiar: o link continua na tela, para copiar à mão.
+      avisar("Não deu para copiar. Selecione o link e copie.", "erro");
+    }
+  }
+
+  return html`<div class="e-cartao" role="status">
+    <h2 class="e-subtitulo">${titulo}</h2>
+    <p>${envio}</p>
+    <p>${whatsapp}</p>
+    <p class="e-link-senha">${resultado.link}</p>
+    <div class="acoes">
+      <button class="botao botao-principal" onClick=${copiar}>Copiar link</button>
+      <button class="botao" onClick=${aoFechar}>Pronto</button>
+    </div>
+  </div>`;
+}
 
 export function TelaUsuarios() {
   const { dados, erro, carregando, recarregar } = useCarga(() => api.get("/api/usuarios"), []);
-  // null | { modo: "novo" } | { modo: "nome" | "senha", usuario }
+  // null | { modo: "novo" } | { modo: "nome", usuario }
   const [editando, setEditando] = useState(null);
+  // O link que acabou de ser criado: { usuarioId, finalidade, nome, email, link, email_enviado }
+  const [link, setLink] = useState(null);
+  const [gerando, setGerando] = useState(false);
 
-  async function salvar(valores) {
-    if (editando.modo === "novo") await api.post("/api/usuarios", valores);
-    else if (editando.modo === "nome") await api.patch(`/api/usuarios/${editando.usuario.id}`, { nome: valores.nome });
-    else await api.patch(`/api/usuarios/${editando.usuario.id}`, { senha: valores.senha });
-    avisar(editando.modo === "senha" ? "Senha trocada. As outras sessões desse usuário foram encerradas." : "Usuário salvo.", "ok");
-    setEditando(null);
-    recarregar();
+  /** Abre o formulário (o cartão do link sai da tela). */
+  function abrir(edicao) {
+    setLink(null);
+    setEditando(edicao);
   }
 
-  const campos = !editando ? [] : editando.modo === "novo" ? CAMPOS_USUARIO : CAMPOS_USUARIO.filter((c) => c.nome === editando.modo);
-  return html`<${Pagina} titulo="Usuários do escritório" acoes=${editando === null && html`<button class="botao botao-principal" onClick=${() => setEditando({ modo: "novo" })}>+ Novo usuário</button>`}>
-    <p class="dica">Admin vê e muda tudo, inclusive o site. Equipe vê só Relatórios e Clientes. Usuário novo entra como equipe.</p>
+  async function salvar(valores) {
+    if (editando.modo === "novo") {
+      let novo;
+      try {
+        novo = await api.post("/api/usuarios", valores);
+      } finally {
+        // Mesmo com erro: se a pessoa foi cadastrada e só o convite falhou,
+        // ela aparece na lista com "Reenviar convite".
+        recarregar();
+      }
+      setLink({ usuarioId: novo.id, finalidade: "convite", nome: novo.nome, email: novo.email, ...novo.convite });
+    } else {
+      await api.patch(`/api/usuarios/${editando.usuario.id}`, { nome: valores.nome });
+      avisar("Usuário salvo.", "ok");
+      recarregar();
+    }
+    setEditando(null);
+  }
+
+  /** "Reenviar convite" ou "Link de nova senha": o link novo aparece no cartão. */
+  async function mandarLink(u, botao) {
+    setGerando(true);
+    try {
+      const r = await api.post(`/api/usuarios/${u.id}/${botao.rota}`);
+      setEditando(null);
+      setLink({ usuarioId: u.id, finalidade: botao.finalidade, nome: u.nome, email: u.email, ...r });
+    } catch (e) {
+      avisar(e.message, "erro");
+      // A situação pode ter mudado (ex.: a pessoa acabou de criar a senha).
+      recarregar();
+    }
+    setGerando(false);
+  }
+
+  function mudarAtivo(u) {
+    // Desativar derruba os links da pessoa: o cartão com o link dela sai da tela.
+    if (link?.usuarioId === u.id) setLink(null);
+    executar(() => api.patch(`/api/usuarios/${u.id}`, { ativo: !u.ativo }), u.ativo ? "Usuário desativado." : "Usuário ativado.", recarregar);
+  }
+
+  return html`<${Pagina} titulo="Usuários do escritório" acoes=${editando === null && html`<button class="botao botao-principal" onClick=${() => abrir({ modo: "novo" })}>+ Novo usuário</button>`}>
+    <p class="dica">Admin vê e muda tudo, inclusive o site. Equipe vê só Relatórios e Clientes. Usuário novo entra como equipe e recebe um convite para criar a própria senha.</p>
     ${editando &&
     html`<div class="e-cartao">
-      <h2 class="e-subtitulo">${editando.modo === "novo" ? "Novo usuário" : `${editando.modo === "nome" ? "Renomear" : "Trocar a senha de"} ${editando.usuario.nome}`}</h2>
-      <${Formulario} key=${`${editando.modo}-${editando.usuario?.id ?? "novo"}`} campos=${campos} inicial=${editando.modo === "nome" ? editando.usuario : {}} aoSalvar=${salvar} aoCancelar=${() => setEditando(null)} />
+      <h2 class="e-subtitulo">${editando.modo === "novo" ? "Novo usuário" : `Renomear ${editando.usuario.nome}`}</h2>
+      <${Formulario} key=${`${editando.modo}-${editando.usuario?.id ?? "novo"}`} campos=${editando.modo === "novo" ? CAMPOS_USUARIO : CAMPOS_USUARIO.filter((c) => c.nome === "nome")} inicial=${editando.modo === "nome" ? editando.usuario : {}} aoSalvar=${salvar} aoCancelar=${() => setEditando(null)} />
     </div>`}
+    ${link && html`<${CartaoDoLink} resultado=${link} aoFechar=${() => setLink(null)} />`}
     ${erro && html`<${ErroCarga} erro=${erro} tentarDeNovo=${recarregar} />`}
     ${carregando && !dados && html`<${Carregando} />`}
     ${dados &&
     html`<table class="e-tabela"><thead><tr><th>Nome</th><th>E-mail</th><th>Papel</th><th>Situação</th><th></th></tr></thead>
-      <tbody>${dados.map(
-        (u) => html`<tr key=${u.id} class=${u.ativo ? "" : "e-inativo"}><td>${u.nome}</td><td>${u.email}</td><td>${ROTULO_PAPEL[u.papel] ?? u.papel}</td><td>${u.ativo ? "Ativo" : "Inativo"}</td>
+      <tbody>${dados.map((u) => {
+        const botao = botaoDeLink(u);
+        return html`<tr key=${u.id} class=${u.ativo ? "" : "e-inativo"}><td>${u.nome}</td><td>${u.email}</td><td>${ROTULO_PAPEL[u.papel] ?? u.papel}</td><td>${situacaoDoUsuario(u)}</td>
           <td class="e-acoes-linha">
-            <button class="botao botao-pequeno" onClick=${() => setEditando({ modo: "nome", usuario: u })}>Renomear</button>
-            <button class="botao botao-pequeno" onClick=${() => setEditando({ modo: "senha", usuario: u })}>Trocar senha</button>
+            <button class="botao botao-pequeno" onClick=${() => abrir({ modo: "nome", usuario: u })}>Renomear</button>
+            ${botao && html`<button class="botao botao-pequeno" disabled=${gerando} onClick=${() => mandarLink(u, botao)}>${botao.rotulo}</button>`}
             <button class="botao botao-pequeno" onClick=${() => (u.papel === "admin" || confirm(`${u.nome} vai poder mudar tudo, inclusive o site, os usuários e os tablets. Continuar?`)) && executar(() => api.patch(`/api/usuarios/${u.id}`, { papel: u.papel === "admin" ? "equipe" : "admin" }), u.papel === "admin" ? `${u.nome} agora é da equipe.` : `${u.nome} agora é admin.`, recarregar)}>${u.papel === "admin" ? "Tornar equipe" : "Tornar admin"}</button>
-            <button class="botao botao-pequeno" onClick=${() => executar(() => api.patch(`/api/usuarios/${u.id}`, { ativo: !u.ativo }), u.ativo ? "Usuário desativado." : "Usuário ativado.", recarregar)}>${u.ativo ? "Desativar" : "Ativar"}</button>
-          </td></tr>`
-      )}</tbody></table>`}
+            <button class="botao botao-pequeno" onClick=${() => mudarAtivo(u)}>${u.ativo ? "Desativar" : "Ativar"}</button>
+          </td></tr>`;
+      })}</tbody></table>`}
   <//>`;
 }

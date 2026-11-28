@@ -4,7 +4,7 @@
  * functions/api/[[rota]].js e direto pelos testes.
  */
 import { criarRoteador } from "./roteador.js";
-import { ErroHttp, respostaErro } from "./http.js";
+import { ErroHttp, respostaErro, HOSTS_LOCAIS } from "./http.js";
 import { carregarSessao, cookieSessao, COOKIE_ANTIGO_APAGAR } from "./sessao.js";
 import { registradores } from "./rotas/index.js";
 import { tecnicoAtual } from "./tecnico.js";
@@ -13,7 +13,6 @@ const roteador = criarRoteador();
 for (const registrar of registradores) registrar(roteador.add);
 
 const ESCRITA = new Set(["POST", "PUT", "PATCH", "DELETE"]);
-const HOSTS_LOCAIS = new Set(["localhost", "127.0.0.1"]);
 
 /**
  * Cada deploy do Pages fica no ar para sempre em <hash>.atraseven-site.pages.dev.

@@ -1,15 +1,16 @@
 /**
  * senha.test.js | "Esqueci minha senha", o link de criar senha (convite ou
- * senha nova) e o login de quem ainda não criou a senha. A chave e o
- * endereço do Resend são de mentira (vitest.config.mjs) e o fetch é
- * interceptado: cada e-mail cai na lista `emails`, e o token sai do link que
- * está dentro dele.
+ * senha nova), o convite e o link de nova senha mandados pela tela Usuários,
+ * e o login de quem ainda não criou a senha. A chave e o endereço do Resend
+ * são de mentira (vitest.config.mjs) e o fetch é interceptado: cada e-mail
+ * cai na lista `emails`, e o token sai do link que está dentro dele.
  */
 import { env, createExecutionContext, waitOnExecutionContext } from "cloudflare:test";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { BASE, chamar, cookieDe, criarUsuario, entrarEscritorio } from "./ajuda.js";
 import { handle } from "../servidor/app.js";
 import { sha256Hex } from "../servidor/cripto.js";
+import { criarSessao, cookieSessao } from "../servidor/sessao.js";
 import { criarTokenSenha, linkDeSenha, mandarLinkDeSenha } from "../servidor/tokens-senha.js";
 
 let emails;
@@ -39,6 +40,11 @@ const tokenDo = (email) => email.text.match(/\/sistema\/#\/senha\/([0-9a-f]{64})
 const tokens = async () => (await env.DB.prepare("SELECT * FROM tokens_senha ORDER BY id").all()).results;
 const horasAte = (iso) => (Date.parse(iso) - Date.now()) / 3600000;
 const LINK_INVALIDO = { erro: "Este link não vale mais. Peça um novo.", codigo: "link_invalido" };
+const FACIL = { senha: "fácil de adivinhar: evite o nome da empresa, o seu e-mail e sequências como 123456" };
+const contagemDe = async (chave) => (await env.DB.prepare("SELECT contagem FROM tentativas WHERE chave = ?").bind(chave).first())?.contagem;
+const TEXTO_CONVITE = (nome, link) =>
+  `Olá, ${nome}.\n\nVocê foi convidado para o sistema de relatórios da ATRA SEVEN. Para criar sua senha, abra o link abaixo (vale por 72 horas):\n\n` +
+  `${link}\n\nSe você não esperava este e-mail, pode ignorá-lo.`;
 
 /** Usuário de convite ainda não aceito: sem senha. */
 async function criarConvidado({ nome = "Bia Convidada", email = "bia@atraseven.com.br" } = {}) {
@@ -88,7 +94,7 @@ describe("Esqueci minha senha", () => {
     const token = tokenDo(email);
     expect(email.text).toBe(
       "Olá, Ana Escritório.\n\nRecebemos um pedido para criar uma senha nova no sistema da ATRA SEVEN. Abra o link abaixo (vale por 1 hora):\n\n" +
-        `https://www.atraseven.com.br/sistema/#/senha/${token}\n\n` +
+        `${BASE}/sistema/#/senha/${token}\n\n` +
         "Se não foi você, ignore este e-mail: sua senha atual continua valendo."
     );
     expect(linha.token_hash).toBe(await sha256Hex(token));
@@ -182,10 +188,17 @@ describe("Esqueci minha senha", () => {
     expect((await consultar(doAdmin)).status).toBe(200);
   });
 
-  it("sem SITE_URL (previews), o link usa o endereço de onde veio o pedido", async () => {
+  it("o link usa o endereço de onde veio o pedido (num preview, o do próprio preview)", async () => {
     await criarUsuario();
-    await esqueci("ana@atraseven.com.br", IP, Object.create(env, { SITE_URL: { value: undefined } }));
-    expect(emails[0].text).toContain(`\n\n${BASE}/sistema/#/senha/${tokenDo(emails[0])}\n\n`);
+    const preview = "https://abc123.atraseven-site.pages.dev";
+    await chamar("POST", "/api/escritorio/esqueci", { corpo: { email: "ana@atraseven.com.br" }, cabecalhos: { "CF-Connecting-IP": IP }, base: preview });
+    expect(emails[0].text).toContain(`\n\n${preview}/sistema/#/senha/${tokenDo(emails[0])}\n\n`);
+  });
+
+  it("IP bloqueado não grava mais: a contagem fica no limite", async () => {
+    const ip = "200.6.6.6";
+    for (let i = 0; i < 9; i++) expect((await esqueci(`pessoa${i}@exemplo.com`, ip)).status).toBe(i < 5 ? 200 : 429);
+    expect(await contagemDe(`esqueci-ip:${ip}`)).toBe(5);
   });
 
   it("se gravar o link falhar, a resposta é a mesma e o log não tem o e-mail", async () => {
@@ -230,12 +243,23 @@ describe("tokens de senha", () => {
     expect(horasAte(linhaConvite.expira_em)).toBeLessThanOrEqual(72);
   });
 
-  it("o link usa SITE_URL e, sem ela, a origem do pedido", () => {
+  it("o link usa a origem do pedido, sempre com https fora do computador local", () => {
     const token = "a".repeat(64);
-    const origem = "https://abc123.atraseven-site.pages.dev";
-    expect(linkDeSenha({ SITE_URL: "https://www.atraseven.com.br" }, origem, token)).toBe(`https://www.atraseven.com.br/sistema/#/senha/${token}`);
-    expect(linkDeSenha({}, origem, token)).toBe(`${origem}/sistema/#/senha/${token}`);
-    expect(env.SITE_URL).toBe("https://www.atraseven.com.br");
+    const preview = "https://abc123.atraseven-site.pages.dev";
+    expect(linkDeSenha(preview, token)).toBe(`${preview}/sistema/#/senha/${token}`);
+    expect(linkDeSenha("https://www.atraseven.com.br", token)).toBe(`https://www.atraseven.com.br/sistema/#/senha/${token}`);
+    // Um pedido que chegasse por http não gera link sem criptografia.
+    expect(linkDeSenha("http://www.atraseven.com.br", token)).toBe(`https://www.atraseven.com.br/sistema/#/senha/${token}`);
+    // No computador local (desenvolvimento e E2E), http mesmo, com a porta.
+    expect(linkDeSenha("http://localhost:8799", token)).toBe(`http://localhost:8799/sistema/#/senha/${token}`);
+    expect(linkDeSenha("http://127.0.0.1:8788", token)).toBe(`http://127.0.0.1:8788/sistema/#/senha/${token}`);
+  });
+
+  it("uma SITE_URL esquecida (num .dev.vars antigo) não muda o link", async () => {
+    const u = await criarUsuario();
+    const comSiteUrl = Object.create(env, { SITE_URL: { value: "https://www.atraseven.com.br" } });
+    const r = await mandarLinkDeSenha(comSiteUrl, BASE, { id: u.id, nome: "Ana Escritório", email: u.email }, "redefinicao");
+    expect(r.link).toMatch(new RegExp(`^${BASE.replace(/\./g, "\\.")}/sistema/#/senha/[0-9a-f]{64}$`));
   });
 
   it("mandarLinkDeSenha: o convite sai com o texto dele e devolve o link (para o admin copiar) e se o e-mail saiu", async () => {
@@ -243,13 +267,10 @@ describe("tokens de senha", () => {
     const usuario = { id: bia.id, nome: "Bia Convidada", email: bia.email };
     const r = await mandarLinkDeSenha(env, BASE, usuario, "convite");
     expect(r.email_enviado).toBe(true);
-    expect(r.link).toMatch(/^https:\/\/www\.atraseven\.com\.br\/sistema\/#\/senha\/[0-9a-f]{64}$/);
+    expect(r.link).toMatch(new RegExp(`^${BASE.replace(/\./g, "\\.")}/sistema/#/senha/[0-9a-f]{64}$`));
     expect(emails).toHaveLength(1);
     expect(emails[0]).toMatchObject({ to: [bia.email], subject: "Seu acesso ao sistema da ATRA SEVEN" });
-    expect(emails[0].text).toBe(
-      "Olá, Bia Convidada.\n\nVocê foi convidado para o sistema de relatórios da ATRA SEVEN. Para criar sua senha, abra o link abaixo (vale por 72 horas):\n\n" +
-        `${r.link}\n\nSe você não esperava este e-mail, pode ignorá-lo.`
-    );
+    expect(emails[0].text).toBe(TEXTO_CONVITE("Bia Convidada", r.link));
 
     // Sem a chave, o link sai do mesmo jeito (o admin manda pelo WhatsApp).
     const semChave = Object.create(env, { RESEND_API_KEY: { value: undefined } });
@@ -406,6 +427,108 @@ describe("criar a senha pelo link", () => {
     const r = await definir({ token, senha: "palavra-nova-456" }, ip);
     expect(r).toMatchObject({ status: 429, dados: { erro: "Muitas tentativas. Tente de novo em 1 hora.", codigo: "muitas_tentativas" } });
     expect((await definir({ token, senha: "palavra-nova-456" }, "200.8.8.8")).status).toBe(200);
+  });
+
+  it("senha criada não gasta a cota do IP: o 11º convite aceito na mesma hora, do mesmo IP, passa", async () => {
+    const ip = "200.4.4.4";
+    for (let i = 0; i < 11; i++) {
+      const u = await criarUsuario({ nome: `Pessoa ${i}`, email: `pessoa${i}@atraseven.com.br` });
+      const r = await definir({ token: await criarTokenSenha(env, u.id, "convite"), senha: "chave-forte-2026" }, ip);
+      expect(r.status, `convite ${i + 1}`).toBe(200);
+    }
+    expect(await contagemDe(`senha-ip:${ip}`)).toBe(0);
+  });
+
+  it("IP bloqueado não grava mais: a contagem fica no limite", async () => {
+    const u = await criarUsuario();
+    const token = await criarTokenSenha(env, u.id, "redefinicao");
+    const ip = "200.9.9.9";
+    for (let i = 0; i < 14; i++) expect((await definir({ token, senha: "curta" }, ip)).status).toBe(i < 10 ? 400 : 429);
+    expect(await contagemDe(`senha-ip:${ip}`)).toBe(10);
+  });
+
+  it("senha com o nome da empresa: 400 com campos.senha (a mesma regra do admin), e o link continua valendo", async () => {
+    const bia = await criarConvidado();
+    const token = await criarTokenSenha(env, bia.id, "convite");
+    expect(await definir({ token, senha: "AtraSeven-galpao-77" })).toMatchObject({ status: 400, dados: { campos: FACIL } });
+    expect((await consultar(token)).status).toBe(200);
+  });
+});
+
+describe("convite e link de nova senha pela tela Usuários", () => {
+  it("o admin cadastra a pessoa sem senha; o link do e-mail cria a senha e entra, e o convite deixa de estar pendente", async () => {
+    const admin = await entrarEscritorio();
+    const novo = await chamar("POST", "/api/usuarios", { corpo: { nome: "Bia Convidada", email: "bia@atraseven.com.br" }, cookie: admin.cookie });
+    expect(novo.status).toBe(201);
+    expect(emails).toHaveLength(1);
+    const token = tokenDo(emails[0]);
+    expect(novo.dados.convite).toEqual({ link: `${BASE}/sistema/#/senha/${token}`, email_enviado: true });
+    expect(emails[0].text).toBe(TEXTO_CONVITE("Bia Convidada", novo.dados.convite.link));
+    expect((await consultar(token)).dados).toEqual({ nome: "Bia Convidada", finalidade: "convite" });
+    // Antes de aceitar, o login não entra com senha nenhuma.
+    expect((await login("bia@atraseven.com.br", "chave-forte-2026")).status).toBe(401);
+
+    const r = await definir({ token, senha: "chave-forte-2026" });
+    expect(r).toMatchObject({ status: 200, dados: { papel: "escritorio", nome: "Bia Convidada", admin: false } });
+    expect((await chamar("GET", "/api/sessao", { cookie: cookieDe(r.res) })).dados).toEqual({ papel: "escritorio", nome: "Bia Convidada", admin: false });
+    expect((await login("bia@atraseven.com.br", "chave-forte-2026")).status).toBe(200);
+
+    const lista = await chamar("GET", "/api/usuarios", { cookie: admin.cookie });
+    expect(lista.dados.find((u) => u.id === novo.dados.id)).toMatchObject({ convite_pendente: false });
+    // Depois de aceito, não há convite para reenviar: o caminho é o link de nova senha.
+    expect((await chamar("POST", `/api/usuarios/${novo.dados.id}/convite`, { cookie: admin.cookie })).dados.codigo).toBe("ja_tem_senha");
+    expect((await chamar("POST", `/api/usuarios/${novo.dados.id}/link-senha`, { cookie: admin.cookie })).status).toBe(200);
+  });
+
+  it("o convite aceito também derruba qualquer sessão antiga da pessoa (mesmo que não devesse existir nenhuma)", async () => {
+    const admin = await entrarEscritorio();
+    const novo = await chamar("POST", "/api/usuarios", { corpo: { nome: "Bia Convidada", email: "bia@atraseven.com.br" }, cookie: admin.cookie });
+    // Uma sessão antiga dela, posta direto no banco.
+    const antiga = cookieSessao(await criarSessao(env, "escritorio", novo.dados.id, { lembrar: true }), "escritorio", true).split(";")[0];
+    expect((await chamar("GET", "/api/sessao", { cookie: antiga })).status).toBe(200);
+    const r = await definir({ token: tokenDo(emails[0]), senha: "chave-forte-2026" });
+    expect(r.status).toBe(200);
+    expect((await chamar("GET", "/api/sessao", { cookie: antiga })).status).toBe(401);
+    expect((await chamar("GET", "/api/sessao", { cookie: cookieDe(r.res) })).status).toBe(200);
+    expect((await chamar("GET", "/api/sessao", { cookie: admin.cookie })).status).toBe(200);
+  });
+
+  it("link de nova senha mandado pelo admin: sai o e-mail de senha nova, e o link troca a senha", async () => {
+    const admin = await entrarEscritorio();
+    const bia = await criarUsuario({ nome: "Bia", email: "bia@atraseven.com.br", papel: "equipe" });
+    const r = await chamar("POST", `/api/usuarios/${bia.id}/link-senha`, { cookie: admin.cookie });
+    expect(r.status).toBe(200);
+    const token = tokenDo(emails[0]);
+    expect(r.dados).toEqual({ link: `${BASE}/sistema/#/senha/${token}`, email_enviado: true });
+    expect(emails[0]).toMatchObject({ to: [bia.email], subject: "Criar uma senha nova" });
+    expect(emails[0].text).toBe(
+      "Olá, Bia.\n\nRecebemos um pedido para criar uma senha nova no sistema da ATRA SEVEN. Abra o link abaixo (vale por 1 hora):\n\n" +
+        `${r.dados.link}\n\n` +
+        "Se não foi você, ignore este e-mail: sua senha atual continua valendo."
+    );
+    expect((await definir({ token, senha: "chave-forte-2026" })).status).toBe(200);
+    expect((await login(bia.email, bia.senha)).status).toBe(401);
+    expect((await login(bia.email, "chave-forte-2026")).status).toBe(200);
+  });
+
+  it("na produção (HOSTS_DA_API), o link sai com o endereço do www", async () => {
+    const producao = Object.create(env, { HOSTS_DA_API: { value: "www.atraseven.com.br" } });
+    const www = "https://www.atraseven.com.br";
+    const u = await criarUsuario();
+    const entrada = await chamar("POST", "/api/escritorio/login", { corpo: { email: u.email, senha: u.senha }, base: www, ambiente: producao });
+    const cookie = cookieDe(entrada.res);
+    const novo = await chamar("POST", "/api/usuarios", { corpo: { nome: "Bia", email: "bia@atraseven.com.br" }, cookie, base: www, ambiente: producao });
+    expect(novo.status).toBe(201);
+    expect(novo.dados.convite.link).toBe(`${www}/sistema/#/senha/${tokenDo(emails[0])}`);
+    // Em outro endereço (um deploy antigo), a API nem responde: não sai link nenhum.
+    const antigo = await chamar("POST", "/api/usuarios", {
+      corpo: { nome: "Caio", email: "caio@atraseven.com.br" },
+      cookie,
+      base: "https://abc123.atraseven-site.pages.dev",
+      ambiente: producao,
+    });
+    expect(antigo.status).toBe(404);
+    expect(emails).toHaveLength(1);
   });
 });
 

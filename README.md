@@ -289,6 +289,8 @@ Decisões que não devem ser desfeitas:
 | `servidor/rotas/senha.js` | "Esqueci minha senha" responde igual para qualquer e-mail, e procurar a pessoa, criar o link e enviar ficam para depois da resposta (`waitUntil`) | Nem a resposta nem o tempo dela revelam quem tem acesso ao sistema |
 | `servidor/rotas/senha.js` | Criar a senha pelo link é um lote só: cada comando leva a condição "o link ainda vale", e o link é marcado como usado no último | Link usado ou vencido nunca troca a senha, nem com dois pedidos ao mesmo tempo (duas abas, clique duplo) |
 | `servidor/tokens-senha.js` | O link leva o token só depois do `#`, e a tela manda o token no corpo de um `POST` | O token não aparece em log nem no endereço da API |
+| `servidor/tokens-senha.js` | O endereço do link é a origem do próprio pedido (sem variável `SITE_URL`), sempre com `https` fora do computador local | Na produção a API só atende no www (`HOSTS_DA_API`), então o link sai com o www; no preview e no computador, o link aponta para o banco onde o token foi gravado, sem configurar nada |
+| `servidor/rotas/usuarios.js` | Trocar a senha pelo admin, desativar ou reativar marca os links pendentes da pessoa como usados, no mesmo lote e com a mesma condição do último admin | Reativar alguém não faz um link antigo voltar a valer, e um link de antes não troca a senha que o admin acabou de definir |
 
 ### App do tablet (`/sistema`)
 
@@ -313,12 +315,14 @@ Abra `http://localhost:8788/sistema/` e ative com o código **123456**. Os dados
 - No PC, abra `/sistema/#/entrar` (ou o link "É do escritório?" da tela de ativação). Localmente, entre com `teste@atraseven.local` / `senha-local-123`.
 - O menu mostra quantos relatórios enviados ainda não foram abertos. Os filtros da lista ficam no endereço: dá para recarregar e guardar nos favoritos.
 - "Imprimir / Salvar PDF", no relatório, usa a impressão do navegador com uma folha própria (marca no topo, sem menu, fotos em grade).
-- `npm run e2e` roda o caminho completo no Edge do PC (Playwright, sem baixar navegador): o escritório autoriza um tablet, dois tablets preenchem e enviam o mesmo relatório, e o escritório recebe e reabre. Ele sobe um servidor próprio na porta 8799, com banco em `.wrangler/e2e`, recriado a cada execução.
+- `npm run e2e` roda o caminho completo no Edge do PC (Playwright, sem baixar navegador): o escritório autoriza um tablet, dois tablets preenchem e enviam o mesmo relatório, e o escritório recebe e reabre. Também cobre o convite: o admin cadastra uma pessoa, e ela cria a senha pelo link e entra. Ele sobe um servidor próprio na porta 8799, com banco em `.wrangler/e2e`, recriado a cada execução.
 - No login, "Manter conectado neste computador" deixa a sessão valer 30 dias sem uso naquele computador (sem marcar, 8 h). Mesmo em uso, ela vale no máximo 90 dias desde o login (sem marcar, 24 h). "Sair" encerra na hora; "Sair de todos os computadores", no menu, encerra todas as sessões da pessoa, inclusive a atual.
 
 ### Papéis e tela Site
 
 - **Papéis:** `admin` vê e muda tudo (técnicos, tipos, tablets, usuários e o site); `equipe` vê só Relatórios e Clientes. O primeiro usuário (`scripts/criar-usuario.mjs`) nasce admin; os criados pela tela nascem equipe, e o admin muda o papel em Usuários. Sempre sobra pelo menos um admin ativo.
+- **Usuário novo recebe convite e cria a própria senha:** em Usuários, o admin informa só o nome e o e-mail. A pessoa recebe por e-mail um link que vale 72 horas, cria a senha e já entra. Na tela aparece um cartão com o mesmo link e o botão **Copiar link**, para mandar pelo WhatsApp (sem a chave do Resend, ou se o e-mail não chegar). Enquanto a pessoa não cria a senha, a situação dela é "Convite pendente", com o botão **Reenviar convite** (o link anterior deixa de valer).
+- **Link de nova senha:** para quem já tem senha, o botão **Link de nova senha** manda um link que vale 1 hora (por e-mail e no mesmo cartão). A senha de hoje continua valendo até o link ser usado. A tela não troca mais a senha de ninguém. Trocar a senha pela API, desativar ou reativar alguém derruba os links pendentes dessa pessoa.
 - **Tela Site** (`/sistema/#/site`, só admin): contato e fotos do site, publicados pela barra "Publicar no site". O Histórico guarda as 30 últimas versões e restaura qualquer uma. As fotos ficam no bucket `atrasevenfotos` e saem pelo próprio site em `/fotos/<arquivo>`; as que nenhuma versão usa são apagadas 24 h depois do envio.
 - Localmente, a equipe entra com `equipe@atraseven.local` / `senha-local-123`. O E2E (`npm run e2e`) também cobre a tela Site.
 
@@ -332,8 +336,9 @@ Abra `http://localhost:8788/sistema/` e ative com o código **123456**. Os dados
   npx wrangler pages secret put RESEND_API_KEY --project-name atraseven-site
   ```
 
-- **Sem a chave**, o "Esqueci minha senha" não envia nada (a tela mostra a mesma mensagem, que manda falar com o administrador), e o admin manda o link de senha nova pela tela Usuários.
-- O endereço dos links vem de `SITE_URL`, no `wrangler.toml` (só na produção: `https://www.atraseven.com.br`). Nos previews, o link usa o endereço do próprio preview. No computador, para o link apontar para o servidor local, ponha `SITE_URL=http://localhost:8788` num arquivo `.dev.vars` na pasta do projeto (ele fica fora do git).
+- **Sem a chave**, o "Esqueci minha senha" não envia nada (a tela mostra a mesma mensagem, que manda falar com o administrador), e o admin manda o link de senha nova pela tela Usuários (botão **Link de nova senha**, que mostra o link para copiar).
+- O endereço dos links é o do próprio pedido, sem nada para configurar: na produção, sempre `https://www.atraseven.com.br` (a API só atende ali); no preview, o endereço do preview; no computador, o servidor local (`http://localhost:8788`, ou `http://localhost:8799` no E2E). Uma `SITE_URL` que tenha sobrado num `.dev.vars` antigo não é mais lida.
+
 ### Segurança e cópias de segurança
 
 - **`HOSTS_DA_API`.** Cada deploy do Pages continua no ar no próprio endereço (`<hash>.atraseven-site.pages.dev`). Em produção, a API só atende nos endereços desta variável (`[vars]` do `wrangler.toml`, hoje `www.atraseven.com.br`; lista separada por vírgula). Em qualquer outro, responde 404 sem tocar no banco. O preview não tem a variável e atende em qualquer endereço; `localhost` sempre passa. Se o sistema ganhar outro endereço oficial, acrescente-o à lista.

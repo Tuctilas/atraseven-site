@@ -1,6 +1,7 @@
 /**
  * escritorio/regras.js | Regras de tela do escritório, sem DOM (testáveis):
- * próximo status, "não visto", totais, ordem do checklist, eventos.
+ * próximo status, "não visto", totais, ordem do checklist, eventos, e o
+ * convite e o link de nova senha da tela Usuários.
  */
 import { ROTULO_STATUS } from "../formato.js";
 
@@ -50,3 +51,37 @@ const SO_ADMIN = new Set(["tecnicos", "tipos", "tipo", "tablets", "usuarios", "s
 
 /** A tela desta rota pode ser aberta por esta sessão? (o servidor barra de qualquer jeito: isto é só o menu) */
 export const podeAbrir = (nomeDaRota, admin) => admin === true || !SO_ADMIN.has(nomeDaRota);
+
+/** Situação na tela Usuários: inativo, convite ainda não aceito (sem senha) ou ativo. */
+export const situacaoDoUsuario = (u) => (!u.ativo ? "Inativo" : u.convite_pendente ? "Convite pendente" : "Ativo");
+
+/**
+ * O botão de link na linha do usuário: "Reenviar convite" para quem ainda não
+ * criou a senha, "Link de nova senha" para quem já tem. Usuário inativo não
+ * tem botão, porque o link não valeria. rota: o fim de POST
+ * /api/usuarios/:id/<rota>; finalidade: a do link que ela cria.
+ */
+export function botaoDeLink(u) {
+  if (!u.ativo) return null;
+  return u.convite_pendente
+    ? { rotulo: "Reenviar convite", rota: "convite", finalidade: "convite" }
+    : { rotulo: "Link de nova senha", rota: "link-senha", finalidade: "redefinicao" };
+}
+
+/** Textos do cartão que mostra o link criado (o convite vale 72 horas; a senha nova, 1 hora). */
+export function textosDoLink({ finalidade, nome, email, email_enviado }) {
+  const convite = finalidade === "convite";
+  return {
+    titulo: `${convite ? "Convite" : "Link de nova senha"} para ${nome}`,
+    envio: email_enviado ? `${convite ? "Convite enviado" : "Link de nova senha enviado"} para ${email}.` : "Não deu para enviar o e-mail agora.",
+    whatsapp: `Se preferir, mande este link para a pessoa pelo WhatsApp (vale por ${convite ? "72 horas" : "1 hora"}):`,
+  };
+}
+
+/**
+ * Na tela do link de senha: quando outra pessoa está conectada neste
+ * computador, avisa que a sessão vai trocar (ou null). A comparação é pelo
+ * nome, o que a tela tem das duas pessoas.
+ */
+export const avisoDeTroca = (conectado, dono) =>
+  conectado && conectado !== dono ? `Você está conectado como ${conectado}. Ao salvar, entra como ${dono}.` : null;

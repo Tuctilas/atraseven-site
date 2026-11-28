@@ -83,6 +83,13 @@ export const agoraIso = () => new Date().toISOString();
 export const daquiA = (ms) => new Date(Date.now() + ms).toISOString();
 
 /**
+ * O computador local (desenvolvimento e E2E): a trava de endereço da API
+ * sempre deixa passar, e o link de senha pode ser http (o navegador trata
+ * esses endereços como seguros, e o cookie da sessão funciona neles).
+ */
+export const HOSTS_LOCAIS = new Set(["localhost", "127.0.0.1"]);
+
+/**
  * IP de quem chamou, para os limites de tentativas. IPv6 conta pelo prefixo
  * /64 (os 4 primeiros blocos): quem tem um /64 troca de endereço à vontade.
  */

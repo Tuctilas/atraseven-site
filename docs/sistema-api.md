@@ -74,12 +74,15 @@ Todo erro é JSON:
 | 409 | `email_em_uso` | Já existe usuário com o e-mail |
 | 409 | `proprio_usuario` | Tentou desativar a si mesmo ou tirar o próprio acesso de admin |
 | 409 | `ultimo_admin` | Rebaixar ou desativar deixaria o sistema sem admin ativo |
+| 409 | `ja_tem_senha` | Reenviar convite para quem já criou a senha: mandar o link de nova senha |
+| 409 | `convite_pendente` | Link de nova senha para quem ainda não criou a senha: reenviar o convite |
+| 409 | `usuario_inativo` | Convite ou link de nova senha para usuário desativado (o link não valeria): ativar antes |
 | 409 | `site_alterado` | Outra pessoa publicou o site depois que a tela carregou: recarregar |
 | 409 | `nome_em_uso` | Já existe tipo de redutor com o nome |
 | 413 | — | Foto acima de 5 MB, ou corpo JSON acima de 64 KB ("Pedido grande demais.") |
 | 415 | — | Foto que não é JPEG, PNG ou WebP (no site, também GIF e AVIF) |
 | 422 | `incompleto` | Envio com itens faltando; `faltando` lista cada um |
-| 429 | `muitas_tentativas` | Limite de login (5 a cada 15 min por IP e por e-mail), de ativação (10 por hora por IP), de pedido de link de senha ou de criar senha. IPv6 conta pelo prefixo /64 |
+| 429 | `muitas_tentativas` | Limite de login (5 a cada 15 min por IP e por e-mail), de ativação (10 por hora por IP), de pedido de link de senha ou de criar senha (o que dá certo não conta). IPv6 conta pelo prefixo /64 |
 | 500 | — | Erro interno; pode reenviar |
 
 ## Fila do tablet e reenvio
@@ -120,7 +123,7 @@ em JSON salvo indicação.
 | `GET /api/sessao` | E, T | — | escritório: `{ papel: "escritorio", nome, admin }` (`admin`: `true` ou `false`); tablet: `{ papel: "tablet", nome, permissoes }` (`permissoes`: `{ cadastrar_clientes, cadastrar_equipamentos, ver_historico }`, todos `true` ou `false`) |
 | `POST /api/escritorio/esqueci` | público | `{ email }` | sempre `200 { ok: true }`, com ou sem cadastro · `400` (sem `email`) · `429` |
 | `POST /api/escritorio/senha/consultar` | público | `{ token }` | `200 { nome, finalidade }` (`convite` ou `redefinicao`) · `404 link_invalido` |
-| `POST /api/escritorio/senha` | público | `{ token, senha, manter? }` (senha de 10 a 200 caracteres) | a mesma resposta e o mesmo cookie do login: `200 { papel: "escritorio", nome, admin }` · `400 campos.senha` · `404 link_invalido` · `429` |
+| `POST /api/escritorio/senha` | público | `{ token, senha, manter? }` (senha: a regra de **Senha**, mais abaixo) | a mesma resposta e o mesmo cookie do login: `200 { papel: "escritorio", nome, admin }` · `400 campos.senha` · `404 link_invalido` · `429` |
 
 #### Senha por e-mail
 
@@ -128,9 +131,25 @@ em JSON salvo indicação.
   hexadecimais) fica só depois do `#`: não vai ao servidor nem aos logs. O
   front manda o token no corpo de um `POST`, nunca no endereço da API. O
   banco guarda só o SHA-256 dele.
-- **Validade:** convite, 72 h; senha nova ("Esqueci minha senha"), 1 h. Cada
-  link vale uma vez, só até vencer e só para usuário ativo. Um link novo
-  para a mesma pessoa e a mesma finalidade derruba o anterior.
+- **`<site>`** é a origem do próprio pedido: na produção, sempre
+  `https://www.atraseven.com.br`, porque a API só atende ali (`HOSTS_DA_API`);
+  no preview, o endereço do preview; no computador, o servidor local (por
+  exemplo `http://localhost:8788`). Fora de `localhost` e `127.0.0.1`, o link
+  sai sempre com `https`, mesmo que o pedido tenha chegado por `http`.
+- **Validade:** convite, 72 h; senha nova ("Esqueci minha senha" ou link
+  mandado pelo admin), 1 h. Cada link vale uma vez, só até vencer e só para
+  usuário ativo. Um link novo para a mesma pessoa e a mesma finalidade
+  derruba o anterior.
+- **Convite e link de nova senha** (tela Usuários, só admin): `POST
+  /api/usuarios` cadastra a pessoa sem senha e manda o convite;
+  `POST /api/usuarios/:id/convite` manda um convite novo e
+  `POST /api/usuarios/:id/link-senha`, um link de nova senha (tabela de
+  usuários, abaixo). O admin sempre recebe o link na resposta, para mandar
+  pelo WhatsApp, mesmo sem a chave do Resend (`email_enviado: false`).
+- **Trocar a senha pelo admin, desativar ou reativar** (`PATCH
+  /api/usuarios/:id` com `senha` ou `ativo`) derruba os links pendentes da
+  pessoa (convite e senha nova), no mesmo lote: reativar não faz um link
+  antigo voltar a valer.
 - **Criar a senha** (`POST /api/escritorio/senha`) é tudo ou nada: troca a
   senha, encerra **todas** as sessões da pessoa (inclusive as de 30 dias),
   derruba os outros links pendentes dela e marca o link como usado. Se o
@@ -145,13 +164,15 @@ em JSON salvo indicação.
 - **Limites:** `esqueci` aceita 5 pedidos por hora por IP (o 6º recebe `429`
   "Muitos pedidos. Tente de novo em 1 hora.", sem contar o e-mail) e 3 por
   hora por e-mail (do 4º em diante, responde `200` igual, sem criar link nem
-  enviar). `senha` aceita 10 pedidos por hora por IP.
+  enviar). `senha` aceita 10 pedidos por hora por IP; como no login, a senha
+  criada não conta (o IP do escritório é um só para todos). Chave já
+  bloqueada não grava mais no banco.
 - **Login:** quem ainda não criou a senha pelo convite recebe o mesmo `401`
   de uma senha errada, no mesmo tempo.
 - **E-mails:** pelo Resend, em texto simples, com o remetente
-  `Sistema ATRA SEVEN <sistema@envio.atraseven.com.br>`. O endereço do link vem de `SITE_URL`
-  (`wrangler.toml`, só na produção: `https://www.atraseven.com.br`); nos
-  previews, vale o endereço do próprio preview.
+  `Sistema ATRA SEVEN <sistema@envio.atraseven.com.br>`. O convite usa o
+  texto do convite (72 horas); o link de nova senha mandado pelo admin usa o
+  mesmo texto do "Esqueci minha senha" (1 hora).
 
 ### Tablets e usuários (só admin)
 
@@ -161,11 +182,13 @@ em JSON salvo indicação.
 | `GET /api/tablets` | — | `[{ id, nome, criado_em, ultimo_uso_em, revogado_em, permissoes }]` |
 | `PATCH /api/tablets/:id` | `{ cadastrar_clientes?, cadastrar_equipamentos?, ver_historico? }` (só booleanos, parcial) | `{ id, nome, permissoes }` · `400` (corpo vazio, chave desconhecida ou valor que não é booleano) · `404` · `409 tablet_revogado` |
 | `POST /api/tablets/:id/revogar` | — | `{ ok: true }` |
-| `GET /api/usuarios` | — | `[{ id, nome, email, ativo, papel }]` (`papel`: `admin` ou `equipe`) |
-| `POST /api/usuarios` | `{ nome, email, senha }` (senha: regra abaixo) | `201` usuário (nasce `equipe`) · `400 campos.senha` · `409 email_em_uso` |
-| `PATCH /api/usuarios/:id` | `{ nome?, senha?, ativo?, papel? }` (`papel`: `admin` ou `equipe`) | usuário · `400 campos.senha` · `409 proprio_usuario` (desativar a si mesmo ou tirar o próprio admin) · `409 ultimo_admin`. Trocar senha ou desativar derruba as outras sessões dele |
+| `GET /api/usuarios` | — | `[{ id, nome, email, ativo, papel, convite_pendente }]` (`papel`: `admin` ou `equipe`; `convite_pendente`: `true` enquanto a pessoa não criou a senha pelo convite) |
+| `POST /api/usuarios` | `{ nome, email, papel? }` (**sem senha**; sem `papel`, nasce `equipe`) | `201 { id, nome, email, ativo, papel, convite_pendente: true, convite: { link, email_enviado } }`: a pessoa nasce sem senha, e o convite (72 h) sai por e-mail · `400 campos.senha` ("a pessoa cria a própria senha pelo convite") se vier `senha` · `400 campos.email` ou `campos.papel` · `409 email_em_uso`. Se gravar o link falhar, `500`, e a pessoa fica cadastrada com o convite pendente (reenviar) |
+| `POST /api/usuarios/:id/convite` | — | `200 { link, email_enviado }`: convite novo (72 h), e o anterior deixa de valer · `404` · `409 ja_tem_senha` · `409 usuario_inativo` |
+| `POST /api/usuarios/:id/link-senha` | — | `200 { link, email_enviado }`: link de nova senha (1 h), e o anterior deixa de valer; a senha de hoje vale até o link ser usado · `404` · `409 convite_pendente` · `409 usuario_inativo` |
+| `PATCH /api/usuarios/:id` | `{ nome?, senha?, ativo?, papel? }` (`papel`: `admin` ou `equipe`) | usuário (com `convite_pendente`) · `400 campos.senha` · `409 proprio_usuario` (desativar a si mesmo ou tirar o próprio admin) · `409 ultimo_admin`. Trocar senha ou desativar derruba as outras sessões dele; trocar senha, desativar ou reativar derruba os links pendentes dele. A tela Usuários não troca mais a senha (manda o link de nova senha), mas a API continua aceitando |
 
-**Senha** (criação e troca): de 10 a 200 caracteres (senão, `campos.senha`:
+**Senha** (no link de criar senha e na troca pelo admin): de 10 a 200 caracteres (senão, `campos.senha`:
 "mínimo de 10 caracteres") e difícil de adivinhar. Em minúsculas e sem
 espaços, ela não pode conter `atraseven`, a parte do e-mail antes do `@` (do
 dono da senha, quando ela tem 4 letras ou mais), `123456`, `senha`,

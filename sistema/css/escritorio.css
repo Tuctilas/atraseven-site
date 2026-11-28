@@ -123,6 +123,13 @@
 .e-ampliada .botao { background: var(--fundo); }
 .e-codigo { text-align: center; }
 .e-codigo-numero { margin: 8px 0; font: 72px/1 var(--font-display); letter-spacing: 0.3em; color: var(--primaria-escura); }
+/* Link de criar senha (tela Usuários): quebra em qualquer ponto, porque o
+   token é uma palavra só, e um clique seleciona o link inteiro, para copiar
+   à mão quando o botão "Copiar link" não puder. */
+.e-link-senha {
+  padding: 8px 12px; border-radius: 8px; background: var(--superficie-2);
+  font: 15px/1.4 ui-monospace, Consolas, monospace; overflow-wrap: anywhere; user-select: all;
+}
 
 /* ── Tela Site ────────────────────────────────────────────── */
 .e-abas { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 16px; border-bottom: 1px solid var(--borda); }

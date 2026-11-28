@@ -24,6 +24,9 @@ const ROTAS = [
   ["GET", "/api/usuarios", A],
   ["POST", "/api/usuarios", A],
   ["PATCH", "/api/usuarios/1", A],
+  // 999: com um usuário de verdade, o link sairia por e-mail.
+  ["POST", "/api/usuarios/999/convite", A],
+  ["POST", "/api/usuarios/999/link-senha", A],
   ["GET", "/api/tecnicos", ET],
   ["POST", "/api/tecnicos", A],
   ["PATCH", "/api/tecnicos/1", A],

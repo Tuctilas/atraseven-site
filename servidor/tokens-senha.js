@@ -5,7 +5,7 @@
  * sessões. Cada token vale uma vez, só até vencer e só para usuário ativo.
  */
 import { gerarToken, sha256Hex } from "./cripto.js";
-import { agoraIso, daquiA } from "./http.js";
+import { agoraIso, daquiA, HOSTS_LOCAIS } from "./http.js";
 import { enviarEmail } from "./email.js";
 
 const HORA_MS = 60 * 60 * 1000;
@@ -50,11 +50,16 @@ export async function criarTokenSenha(env, usuarioId, finalidade) {
 }
 
 /**
- * Endereço do link. SITE_URL só existe na produção (o www); nos previews,
- * vale a origem do pedido (ctx.url.origin), o endereço do próprio preview.
+ * Endereço do link: a origem do pedido (ctx.url.origin). Na produção, a API
+ * só atende no www (HOSTS_DA_API), então o link sai sempre com o www; no
+ * preview e no computador local, aponta para o próprio ambiente, que tem o
+ * banco onde o token foi gravado. Fora do computador local, vai sempre com
+ * https, mesmo que o pedido tenha chegado por http.
  */
-export function linkDeSenha(env, origem, token) {
-  return `${(env.SITE_URL || origem).replace(/\/+$/, "")}/sistema/#/senha/${token}`;
+export function linkDeSenha(origem, token) {
+  const endereco = new URL(origem);
+  if (!HOSTS_LOCAIS.has(endereco.hostname)) endereco.protocol = "https:";
+  return `${endereco.origin}/sistema/#/senha/${token}`;
 }
 
 /**
@@ -75,12 +80,13 @@ export async function buscarTokenSenha(env, token) {
  * Cria o link (convite ou senha nova) e manda por e-mail. Devolve o link,
  * para o admin poder mandar pelo WhatsApp, e se o e-mail saiu. Uma falha no
  * e-mail não faz isto falhar.
+ * @param {string} origem  a origem do pedido (ctx.url.origin)
  * @param {{ id: number, nome: string, email: string }} usuario
  * @param {"convite" | "redefinicao"} finalidade
  * @returns {Promise<{ link: string, email_enviado: boolean }>}
  */
 export async function mandarLinkDeSenha(env, origem, usuario, finalidade) {
-  const link = linkDeSenha(env, origem, await criarTokenSenha(env, usuario.id, finalidade));
+  const link = linkDeSenha(origem, await criarTokenSenha(env, usuario.id, finalidade));
   const { assunto, texto } = EMAILS[finalidade](usuario.nome, link);
   const envio = await enviarEmail(env, { para: usuario.email, assunto, texto });
   return { link, email_enviado: envio.ok };

@@ -110,7 +110,7 @@ describe("X-Tecnico", () => {
 
 describe("código em todo 409", () => {
   it("e-mail e nome de tipo repetidos", async () => {
-    const email = await escritorio("POST", "/api/usuarios", { nome: "Ana", email: "ana@atraseven.com.br", senha: "outra-chave-123" });
+    const email = await escritorio("POST", "/api/usuarios", { nome: "Ana", email: "ana@atraseven.com.br" });
     expect(email.status).toBe(409);
     expect(email.dados.codigo).toBe("email_em_uso");
     const tipo = await escritorio("POST", "/api/tipos", { nome: "coroa e sem-fim" });

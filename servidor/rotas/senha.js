@@ -7,7 +7,7 @@ import { json, lerJson, ErroHttp, ipDe, agoraIso } from "../http.js";
 import { texto, senhaValida } from "../validar.js";
 import { hashSenha } from "../cripto.js";
 import { criarSessao, cookieSessao } from "../sessao.js";
-import { registrarTentativa } from "../limites.js";
+import { registrarTentativa, desfazerTentativa } from "../limites.js";
 import { buscarTokenSenha, mandarLinkDeSenha } from "../tokens-senha.js";
 
 const HORA_MS = 60 * 60 * 1000;
@@ -62,14 +62,16 @@ async function mandarSenhaNova(env, origem, email) {
 export function registrar(add) {
   // A resposta é sempre a mesma, exista o e-mail ou não.
   add("POST", "/api/escritorio/esqueci", "publico", async ({ request, env, url, emSegundoPlano }) => {
-    // O IP conta antes de tudo: acima do limite, nem o e-mail é contado.
-    if ((await registrarTentativa(env, `esqueci-ip:${ipDe(request)}`, HORA_MS)) > MAX_ESQUECI_IP) {
+    // O IP conta antes de tudo: acima do limite, nem o e-mail é contado. Com
+    // o máximo informado, chave já bloqueada não grava mais (uma inundação
+    // não gasta gravações do banco).
+    if ((await registrarTentativa(env, `esqueci-ip:${ipDe(request)}`, HORA_MS, MAX_ESQUECI_IP)) > MAX_ESQUECI_IP) {
       throw new ErroHttp(429, "Muitos pedidos. Tente de novo em 1 hora.", { codigo: "muitas_tentativas" });
     }
     const dados = await lerJson(request);
     const email = texto(dados, "email", { obrigatorio: true, max: 200 }).toLowerCase();
     // Acima do limite do e-mail, responde igual, sem fazer nada.
-    if ((await registrarTentativa(env, `esqueci-email:${email}`, HORA_MS)) <= MAX_ESQUECI_EMAIL) {
+    if ((await registrarTentativa(env, `esqueci-email:${email}`, HORA_MS, MAX_ESQUECI_EMAIL)) <= MAX_ESQUECI_EMAIL) {
       // Procurar a pessoa, criar o link e enviar ficam para depois da
       // resposta: ela leva o mesmo tempo, exista o e-mail ou não.
       await emSegundoPlano(() => mandarSenhaNova(env, url.origin, email));
@@ -85,7 +87,8 @@ export function registrar(add) {
 
   // Define a senha e já entra: mesma resposta e mesmo cookie do login.
   add("POST", "/api/escritorio/senha", "publico", async ({ request, env }) => {
-    if ((await registrarTentativa(env, `senha-ip:${ipDe(request)}`, HORA_MS)) > MAX_SENHA_IP) {
+    const chaveIp = `senha-ip:${ipDe(request)}`;
+    if ((await registrarTentativa(env, chaveIp, HORA_MS, MAX_SENHA_IP)) > MAX_SENHA_IP) {
       throw new ErroHttp(429, "Muitas tentativas. Tente de novo em 1 hora.", { codigo: "muitas_tentativas" });
     }
     const dados = await lerJson(request);
@@ -96,6 +99,11 @@ export function registrar(add) {
 
     const [troca] = await trocarSenha(env, link, hash, salt, agoraIso());
     if (troca.meta.changes === 0) throw linkInvalido(); // usado ou vencido depois da consulta
+
+    // Como no login: senha criada não gasta a cota do IP, que no escritório é
+    // um só para todos (vários convites aceitos na mesma hora). Só os erros
+    // contam, e o token já é impossível de adivinhar.
+    await desfazerTentativa(env, chaveIp);
 
     // Como no login: "manter conectado" só com um true de verdade.
     const lembrar = dados.manter === true;
