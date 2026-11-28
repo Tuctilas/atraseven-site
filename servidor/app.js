@@ -13,7 +13,7 @@ const roteador = criarRoteador();
 for (const registrar of registradores) registrar(roteador.add);
 
 const ESCRITA = new Set(["POST", "PUT", "PATCH", "DELETE"]);
-const HOSTS_LOCAIS = new Set(["localhost", "127.0.0.1"]);
+const HOSTS_LOCAIS = new Set(["localhost", "127.0.0.1", "[::1]"]);
 
 /**
  * Cada deploy do Pages fica no ar para sempre em <hash>.atraseven-site.pages.dev.

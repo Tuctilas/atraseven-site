@@ -116,8 +116,8 @@ atraseven-site/
 1. No escritório, *Cadastros → Tablets → Autorizar tablet* gera um **código de
    6 dígitos** válido por **10 minutos**, de uso único.
 2. No tablet, a tela *Ativar tablet* recebe o código e o servidor devolve uma
-   credencial de tablet (mesmo esquema de cookie, validade de 365 dias,
-   renovada no uso).
+   credencial de tablet (mesmo esquema de cookie, hoje vale 90 dias sem uso,
+   renovada a cada uso, conforme a auditoria de segurança de 2026-11-28).
 3. O escritório vê a lista de tablets (nome, último uso) e pode **revogar**.
 
 **Técnico:** no tablet autorizado, toca no próprio nome na tela *Quem é você?*.

@@ -27,7 +27,7 @@ describe("usuários do escritório", () => {
 
   it("recusa senha fácil de adivinhar, na criação e na troca", async () => {
     const { id, cookie } = await entrarEscritorio();
-    const FACIL = { senha: "fácil de adivinhar: evite o nome da empresa, o seu e-mail e sequências como 123456" };
+    const FACIL = { senha: "fácil de adivinhar: evite o nome da empresa, o seu e-mail, palavras como senha e sequências como 123456" };
     const criar = (senha) => chamar("POST", "/api/usuarios", { corpo: { nome: "Bruno", email: "bruno.lima@atraseven.com.br", senha }, cookie });
     expect(await criar("Bruno.Lima-2026")).toMatchObject({ status: 400, dados: { campos: FACIL } });
     expect((await criar("123456-galpao")).dados.campos).toEqual(FACIL);

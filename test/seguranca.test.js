@@ -4,7 +4,7 @@
  * tamanho do corpo).
  */
 import { env } from "cloudflare:test";
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { BASE, chamar, cookieDe, criarUsuario, entrarEscritorio } from "./ajuda.js";
 import { handle } from "../servidor/app.js";
 import { ipDe } from "../servidor/http.js";
@@ -47,6 +47,10 @@ describe("a API só atende no endereço oficial (HOSTS_DA_API)", () => {
     for (const base of ["http://localhost:8788", "http://127.0.0.1:8788"]) {
       expect(await chamar("GET", "/api/sessao", { base, ambiente: producao })).toMatchObject({ status: 401, dados: { codigo: "sem_sessao" } });
     }
+  });
+
+  it("[::1] também conta como endereço local", async () => {
+    expect(await chamar("GET", "/api/sessao", { base: "http://[::1]:8788", ambiente: producao })).toMatchObject({ status: 401, dados: { codigo: "sem_sessao" } });
   });
 
   it("aceita mais de um endereço, separados por vírgula", async () => {
@@ -115,16 +119,48 @@ describe("limpeza do que venceu", () => {
   });
   const SO_O_VALIDO = { tentativas: ["recente"], sessoes: ["valida"], codigos: ["valido"] };
 
-  it("o login apaga tentativas de mais de 1 dia, sessões vencidas e códigos vencidos", async () => {
+  const ativarComCodigoCerto = async (cookie, ambiente = env) => {
+    const { dados } = await chamar("POST", "/api/tablets/codigo", { corpo: { nome: "Tablet limpeza" }, cookie });
+    return chamar("POST", "/api/tablets/ativar", { corpo: { codigo: dados.codigo }, ambiente });
+  };
+
+  it("um login certo apaga tentativas de mais de 1 dia, sessões vencidas e códigos vencidos", async () => {
+    const u = await criarUsuario();
     await semearVencidos();
-    expect((await login({ email: "ninguem@atraseven.com.br", senha: "qualquer-coisa-1" })).status).toBe(401);
+    expect((await login({ email: u.email, senha: u.senha })).status).toBe(200);
     expect(await sobrou()).toEqual(SO_O_VALIDO);
   });
 
-  it("a ativação de tablet também limpa", async () => {
+  it("uma ativação de tablet certa também limpa", async () => {
+    const { cookie } = await entrarEscritorio();
     await semearVencidos();
-    expect((await chamar("POST", "/api/tablets/ativar", { corpo: { codigo: "000000" } })).status).toBe(400);
+    expect((await ativarComCodigoCerto(cookie)).status).toBe(201);
     expect(await sobrou()).toEqual(SO_O_VALIDO);
+  });
+
+  it("tentativas erradas (login e ativação) não apagam nada", async () => {
+    await semearVencidos();
+    const antes = await sobrou();
+    expect((await login({ email: "ninguem@atraseven.com.br", senha: "qualquer-coisa-1" })).status).toBe(401);
+    expect((await chamar("POST", "/api/tablets/ativar", { corpo: { codigo: "000000" } })).status).toBe(400);
+    const depois = await sobrou();
+    expect(depois).toEqual(antes);
+    expect(depois.tentativas).toContain("velha");
+    expect(depois.sessoes).toContain("vencida");
+    expect(depois.codigos).toContain("vencido");
+  });
+
+  it("um erro na limpeza não impede o login nem a ativação", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const quebrado = { ...env, DB: { prepare: (sql) => env.DB.prepare(sql), batch: async () => { throw new Error("D1 fora do ar"); } } };
+    const u = await criarUsuario();
+    const { cookie } = await entrarEscritorio({ email: "outra@atraseven.com.br" });
+    const r = await chamar("POST", "/api/escritorio/login", { corpo: { email: u.email, senha: u.senha }, ambiente: quebrado });
+    expect(r.status).toBe(200);
+    expect(cookieDe(r.res)).toBeTruthy();
+    expect((await ativarComCodigoCerto(cookie, quebrado)).status).toBe(201);
+    expect(log).toHaveBeenCalledWith("[api] falha na limpeza de vencidos:", "Error", "D1 fora do ar");
+    log.mockRestore();
   });
 });
 

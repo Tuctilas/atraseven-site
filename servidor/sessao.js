@@ -86,11 +86,16 @@ export async function carregarSessao(env, request) {
   const token = lerToken(request);
   if (!token) return null;
   const agora = agoraIso();
-  const sessao = await env.DB.prepare("SELECT id, tipo, ref_id, lembrar, criado_em FROM sessoes WHERE token_hash = ? AND expira_em > ?")
-    .bind(await sha256Hex(token), agora)
+  // O teto do escritório vai dentro do SELECT (não depende de conta feita depois):
+  // sessão mais velha que o teto simplesmente não é achada. O tablet não tem teto.
+  const limiteLembrar = new Date(Date.parse(agora) - tetoEscritorioMs(true)).toISOString();
+  const limiteNormal = new Date(Date.parse(agora) - tetoEscritorioMs(false)).toISOString();
+  const sessao = await env.DB.prepare(
+    "SELECT id, tipo, ref_id, lembrar, criado_em FROM sessoes WHERE token_hash = ? AND expira_em > ? AND (tipo = 'tablet' OR criado_em > CASE WHEN lembrar = 1 THEN ? ELSE ? END)"
+  )
+    .bind(await sha256Hex(token), agora, limiteLembrar, limiteNormal)
     .first();
   if (!sessao) return null;
-  if (sessao.tipo === "escritorio" && Date.now() - Date.parse(sessao.criado_em) >= tetoEscritorioMs(sessao.lembrar === 1)) return null;
 
   const dono =
     sessao.tipo === "escritorio"
