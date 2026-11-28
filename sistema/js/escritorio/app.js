@@ -7,6 +7,7 @@ import { api, eventos } from "../servicos.js";
 import { useRota } from "../componentes.js";
 import { lerRotaEscritorio } from "./rotas.js";
 import { TelaRelatorios } from "./relatorios.js";
+import { TelaRelatorioEscritorio } from "./relatorio.js";
 
 const MENU = [
   ["relatorios", "Relatórios"],
@@ -22,6 +23,8 @@ const SECAO = { relatorio: "relatorios", cliente: "clientes", equipamento: "clie
 
 function tela(rota) {
   switch (rota.nome) {
+    case "relatorio":
+      return html`<${TelaRelatorioEscritorio} key=${rota.id} id=${rota.id} />`;
     default:
       return html`<${TelaRelatorios} filtros=${rota.filtros ?? {}} />`;
   }
