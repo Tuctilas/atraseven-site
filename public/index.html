@@ -32,9 +32,6 @@
 
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<!-- Preconnect à API: adianta o DNS/TLS para o Render, encurtando um pouco a
-     espera das fotos (o grosso da demora é o Render "acordar" do plano free). -->
-<link rel="preconnect" href="https://atra-seven-api.onrender.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Barlow:wght@300;400;500;600&family=Barlow+Condensed:wght@300;400;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/style.css">
 
@@ -127,9 +124,10 @@
   </ul>
   <div class="nav-right">
     <a class="nav-cta" href="#contato">Fale Conosco</a>
-    <!-- Ícone de usuário (padrão dos sites): entrada da área administrativa.
-         Mais fácil de achar que o link do rodapé. Continua protegido por login. -->
-    <a class="nav-account" href="adm.html" rel="nofollow" aria-label="Área administrativa" title="Área administrativa">
+    <!-- Ícone de usuário (padrão dos sites): entrada da área restrita, o login
+         do escritório (o mesmo para os relatórios e para editar o site). Mais
+         fácil de achar que o link do rodapé. Continua protegido por login. -->
+    <a class="nav-account" href="/sistema/#/entrar" rel="nofollow" aria-label="Área restrita" title="Área restrita">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <circle cx="12" cy="8" r="4"/>
         <path d="M4 20c0-4 3.6-7 8-7s8 3 8 7"/>
@@ -488,12 +486,10 @@
   <div class="footer-right">
     <span class="footer-copy">© 2026 ATRA SEVEN · Todos os direitos reservados</span>
     <a class="footer-dev" href="https://www.linkedin.com/in/gustavo-maced/" target="_blank" rel="noopener">Desenvolvido por Gustavo Macedo</a>
-    <!-- Acesso à área administrativa. Substitui o antigo gesto de 3 cliques no
-         logo. Discreto e com rel=nofollow (a adm.html já é noindex). -->
-    <a class="footer-adm" href="adm.html" rel="nofollow">Área administrativa</a>
-    <!-- Sistema de relatórios de manutenção (tablets do galpão e escritório).
-         Login próprio; o /sistema também é noindex. -->
-    <a class="footer-adm" href="/sistema/" rel="nofollow">Sistema de relatórios</a>
+    <!-- Área restrita: o login do escritório, o mesmo para os relatórios e
+         para editar o site (tela Site, só admin). Discreto e com rel=nofollow
+         (o /sistema é noindex). Os tablets usam o app instalado. -->
+    <a class="footer-adm" href="/sistema/#/entrar" rel="nofollow">Área restrita</a>
   </div>
 </footer>
 

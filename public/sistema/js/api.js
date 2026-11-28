@@ -84,6 +84,7 @@ export function criarApi({ fetch, tecnicoId = () => null, aoPerderSessao = () =>
     get: async (caminho) => (await chamar("GET", caminho)).dados,
     post: so("POST"),
     patch: so("PATCH"),
+    put: so("PUT"),
     del: async (caminho, opcoes = {}) => (await chamar("DELETE", caminho, opcoes)).dados,
   };
 }
