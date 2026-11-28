@@ -29,9 +29,10 @@ const FILES = [
   "js/content.js",
 ];
 
-// Pastas copiadas inteiras. sistema/ é o app do tablet (/sistema); ele só
-// tem arquivos do front (o back-end fica em servidor/ e functions/).
-const DIRS = ["sistema"];
+// Pastas copiadas inteiras. sistema/ é o app do tablet e do escritório
+// (/sistema; o back-end fica em servidor/ e functions/). img/ é a marca do
+// site (logo e prévia ao compartilhar), gerada por scripts/gerar-icones.mjs.
+const DIRS = ["sistema", "img"];
 
 // Copiada só se existir (fallback local de conteúdo; em produção vem da API).
 const OPTIONAL_DIRS = ["data"];

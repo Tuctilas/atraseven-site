@@ -60,7 +60,7 @@ export function TelaRelatorioEscritorio({ id }) {
 
   return html`<${Pagina} titulo=${`OS ${r.numero_os}`} voltar="#/relatorios" acoes=${acoes}>
     <div class="so-impressao e-cabecalho-impressao">
-      <img src="/favicon.svg" alt="" width="40" height="40" />
+      <img src="./icones/logo-marca.svg" alt="" width="43" height="40" />
       <div><b>ATRA SEVEN</b> · Relatório de manutenção<br />Impresso em <span ref=${impressoEm}>${dataHora(new Date().toISOString())}</span></div>
     </div>
     <p class="e-linha-status"><${SeloStatus} status=${r.status} />

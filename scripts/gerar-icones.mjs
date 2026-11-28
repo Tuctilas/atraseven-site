@@ -1,95 +1,102 @@
 /**
- * gerar-icones.mjs | Gera os ícones PNG do app (192 e 512 px) com a
- * engrenagem branca da marca sobre o verde, desenhada com a mesma
- * geometria do favicon.svg. Sem dependências: rasteriza com 4×4 amostras
- * por pixel (bordas suaves) e grava o PNG com o zlib do Node.
+ * gerar-icones.mjs | Gera as imagens da marca a partir do símbolo da logo
+ * (sistema/icones/logo-marca.svg: o A verde com a engrenagem cinza):
+ *   favicon.svg                    símbolo branco sobre o quadrado verde (aba e Google)
+ *   img/logo-marca.svg             cópia do símbolo para o topo do site
+ *   sistema/icones/icone-192.png   ícone do app: fundo verde em toda a área
+ *   sistema/icones/icone-512.png     ("maskable": o Android recorta no formato dele)
+ *   img/logo.png                   512×512, símbolo colorido sobre branco (dados para o Google)
+ *   img/compartilhar.png           1200×630, a prévia do link no WhatsApp e no LinkedIn
+ * Os PNG são capturados no Edge já instalado (Playwright, channel "msedge"):
+ * nenhum navegador é baixado. Com internet, a prévia usa as fontes do site
+ * (Google Fonts); sem internet, cai nas fontes condensadas do sistema.
  *
- *   node scripts/gerar-icones.mjs     (só precisa rodar de novo se o desenho mudar)
- *
- * Fundo verde em toda a área ("maskable"): o Android recorta no formato
- * dele. A engrenagem ocupa 64% do lado, dentro da zona segura de 80%.
+ *   npm run sistema:icones     (só precisa rodar de novo se a logo mudar)
  */
-import { writeFile, mkdir } from "fs/promises";
-import { deflateSync } from "zlib";
+import { readFile, writeFile, mkdir, copyFile } from "fs/promises";
 import path from "path";
 import { fileURLToPath } from "url";
+import { chromium } from "@playwright/test";
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
-const VERDE = [0x16, 0x8a, 0x63];
-const BRANCO = [0xff, 0xff, 0xff];
+const FONTE = path.join(ROOT, "sistema", "icones", "logo-marca.svg");
+const VERDE = "#168a63";
 
-// Geometria do favicon.svg (caixa 40×40, engrenagem escalada 0,8 no centro).
-const ESCALA = 0.8;
-const DENTES_RETOS = [[18, 4, 22, 8], [18, 32, 22, 36], [4, 18, 8, 22], [32, 18, 36, 22]];
-const DENTES_DIAGONAIS = [[9.88, 9.88], [30.12, 30.12], [9.88, 30.12], [30.12, 9.88]];
+const svg = await readFile(FONTE, "utf8");
+const caixa = svg.match(/viewBox="0 0 ([\d.]+) ([\d.]+)"/);
+if (!caixa) throw new Error('logo-marca.svg precisa de viewBox="0 0 <largura> <altura>".');
+const LARGURA = Number(caixa[1]);
+const ALTURA = Number(caixa[2]);
+const CAMINHOS = [...svg.matchAll(/<path\b[^>]*\sd="([^"]+)"/g)].map((m) => m[1]);
+if (CAMINHOS.length === 0) throw new Error("logo-marca.svg sem <path>.");
+const SVG_EMBUTIDO = `data:image/svg+xml;base64,${Buffer.from(svg).toString("base64")}`;
+const arred = (n) => Number(n.toFixed(4));
 
-function naEngrenagem(x, y) {
-  // Desfaz a escala: ponto no sistema original do favicon.
-  const px = 20 + (x - 20) / ESCALA;
-  const py = 20 + (y - 20) / ESCALA;
-  const r = Math.hypot(px - 20, py - 20);
-  if (r <= 8 && r >= 4) return true;
-  if (DENTES_RETOS.some(([x1, y1, x2, y2]) => px >= x1 && px <= x2 && py >= y1 && py <= y2)) return true;
-  return DENTES_DIAGONAIS.some(([cx, cy]) => Math.abs(px - cx) + Math.abs(py - cy) <= 2.83);
+/** O símbolo em branco, centralizado num quadrado de `lado`, com a largura = `fracao` do lado. */
+function simboloBranco(lado, fracao) {
+  const escala = (lado * fracao) / LARGURA;
+  const dx = (lado - LARGURA * escala) / 2;
+  const dy = (lado - ALTURA * escala) / 2;
+  const caminhos = CAMINHOS.map((d) => `<path d="${d}"/>`).join("");
+  return `<g transform="translate(${arred(dx)} ${arred(dy)}) scale(${arred(escala)})" fill="#ffffff" fill-rule="evenodd">${caminhos}</g>`;
 }
 
-function pixels(tamanho) {
-  const linhas = [];
-  const N = 4;
-  for (let y = 0; y < tamanho; y++) {
-    const linha = Buffer.alloc(1 + tamanho * 3); // 1º byte: filtro 0
-    for (let x = 0; x < tamanho; x++) {
-      let dentro = 0;
-      for (let sy = 0; sy < N; sy++) {
-        for (let sx = 0; sx < N; sx++) {
-          const fx = ((x + (sx + 0.5) / N) / tamanho) * 40;
-          const fy = ((y + (sy + 0.5) / N) / tamanho) * 40;
-          if (naEngrenagem(fx, fy)) dentro++;
-        }
-      }
-      const a = dentro / (N * N);
-      for (let c = 0; c < 3; c++) linha[1 + x * 3 + c] = Math.round(VERDE[c] * (1 - a) + BRANCO[c] * a);
-    }
-    linhas.push(linha);
+const favicon = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" role="img" aria-label="ATRA SEVEN">
+  <!-- Ícone da aba e do resultado do Google: o símbolo da logo (o A com a
+       engrenagem) em branco sobre o verde ATRA SEVEN. Gerado por
+       scripts/gerar-icones.mjs a partir de sistema/icones/logo-marca.svg. -->
+  <rect width="40" height="40" rx="9" fill="${VERDE}"/>
+  ${simboloBranco(40, 0.8)}
+</svg>
+`;
+
+const paginaIcone = (lado) => `<!doctype html><html><body style="margin:0">
+<svg xmlns="http://www.w3.org/2000/svg" width="${lado}" height="${lado}" viewBox="0 0 ${lado} ${lado}" style="display:block">
+  <rect width="${lado}" height="${lado}" fill="${VERDE}"/>${simboloBranco(lado, 0.64)}
+</svg></body></html>`;
+
+const paginaLogo = `<!doctype html><html><body style="margin:0;width:512px;height:512px;display:flex;align-items:center;justify-content:center;background:#fff">
+<img src="${SVG_EMBUTIDO}" width="432" alt="">
+</body></html>`;
+
+const paginaPrevia = `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Barlow+Condensed:wght@600&display=block" rel="stylesheet">
+<style>
+  body { margin: 0; box-sizing: border-box; width: 1200px; height: 630px; display: flex; align-items: center; gap: 64px;
+         padding: 0 96px; background: #fff; border-bottom: 20px solid ${VERDE}; }
+  img { width: 330px; flex: none; }
+  h1 { margin: 0; font: 156px/0.9 "Bebas Neue", "Arial Narrow", Impact, sans-serif; letter-spacing: 0.04em; color: #161a1c; }
+  h1 span { color: ${VERDE}; }
+  p { margin: 20px 0 0; font: 600 46px/1.15 "Barlow Condensed", "Arial Narrow", sans-serif; color: #5f6b66; }
+</style></head><body>
+<img src="${SVG_EMBUTIDO}" alt="">
+<div><h1>ATRA <span>SEVEN</span></h1><p>Assistência técnica em redutores<br>e acoplamentos</p></div>
+</body></html>`;
+
+async function capturar(navegador, html, largura, altura, destino) {
+  const pagina = await navegador.newPage({ viewport: { width: largura, height: altura }, deviceScaleFactor: 1 });
+  // Sem internet a folha de fontes falha: a página segue com as fontes do sistema.
+  await pagina.setContent(html, { waitUntil: "networkidle" }).catch(() => {});
+  await pagina.evaluate(() => document.fonts.ready);
+  await mkdir(path.dirname(destino), { recursive: true });
+  await pagina.screenshot({ path: destino, clip: { x: 0, y: 0, width: largura, height: altura } });
+  await pagina.close();
+  console.log(`+ ${path.relative(ROOT, destino)}`);
+}
+
+await writeFile(path.join(ROOT, "favicon.svg"), favicon);
+console.log("+ favicon.svg");
+await mkdir(path.join(ROOT, "img"), { recursive: true });
+await copyFile(FONTE, path.join(ROOT, "img", "logo-marca.svg"));
+console.log(`+ ${path.join("img", "logo-marca.svg")}`);
+
+const navegador = await chromium.launch({ channel: "msedge" });
+try {
+  for (const lado of [192, 512]) {
+    await capturar(navegador, paginaIcone(lado), lado, lado, path.join(ROOT, "sistema", "icones", `icone-${lado}.png`));
   }
-  return Buffer.concat(linhas);
-}
-
-const TABELA_CRC = Array.from({ length: 256 }, (_, n) => {
-  let c = n;
-  for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
-  return c >>> 0;
-});
-function crc32(buf) {
-  let c = 0xffffffff;
-  for (const b of buf) c = TABELA_CRC[(c ^ b) & 0xff] ^ (c >>> 8);
-  return (c ^ 0xffffffff) >>> 0;
-}
-function bloco(tipo, dados) {
-  const tamanho = Buffer.alloc(4);
-  tamanho.writeUInt32BE(dados.length);
-  const corpo = Buffer.concat([Buffer.from(tipo, "ascii"), dados]);
-  const crc = Buffer.alloc(4);
-  crc.writeUInt32BE(crc32(corpo));
-  return Buffer.concat([tamanho, corpo, crc]);
-}
-function png(tamanho) {
-  const ihdr = Buffer.alloc(13);
-  ihdr.writeUInt32BE(tamanho, 0);
-  ihdr.writeUInt32BE(tamanho, 4);
-  ihdr[8] = 8; // 8 bits por canal
-  ihdr[9] = 2; // RGB
-  return Buffer.concat([
-    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
-    bloco("IHDR", ihdr),
-    bloco("IDAT", deflateSync(pixels(tamanho), { level: 9 })),
-    bloco("IEND", Buffer.alloc(0)),
-  ]);
-}
-
-const destino = path.join(ROOT, "sistema", "icones");
-await mkdir(destino, { recursive: true });
-for (const tamanho of [192, 512]) {
-  await writeFile(path.join(destino, `icone-${tamanho}.png`), png(tamanho));
-  console.log(`+ sistema/icones/icone-${tamanho}.png`);
+  await capturar(navegador, paginaLogo, 512, 512, path.join(ROOT, "img", "logo.png"));
+  await capturar(navegador, paginaPrevia, 1200, 630, path.join(ROOT, "img", "compartilhar.png"));
+} finally {
+  await navegador.close();
 }
