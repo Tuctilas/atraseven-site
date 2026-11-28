@@ -12,7 +12,8 @@
     "sistema:migrar-local": "wrangler d1 migrations apply atraseven-sistema --local",
     "sistema:semear-local": "node scripts/semear-local.mjs && wrangler d1 execute atraseven-sistema --local --file=.wrangler/semente-local.sql",
     "sistema:vendor": "node scripts/copiar-vendor.mjs",
-    "sistema:icones": "node scripts/gerar-icones.mjs"
+    "sistema:icones": "node scripts/gerar-icones.mjs",
+    "e2e": "playwright test"
   },
   "keywords": [],
   "author": "",
@@ -31,6 +32,7 @@
   },
   "devDependencies": {
     "@cloudflare/vitest-plugin": "1.10.0",
+    "@playwright/test": "1.65.1",
     "htm": "3.1.1",
     "preact": "10.29.8",
     "vitest": "5.1.2",
