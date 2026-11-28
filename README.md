@@ -237,3 +237,79 @@ Turnstile (`script-src` e `frame-src`).
 - Google Fonts: Bebas Neue + Barlow + Barlow Condensed
 - Canvas API para o fundo de engrenagens
 - Back-end Node.js/Express no Render + Cloudflare R2 para armazenamento
+
+## Sistema de relatórios de manutenção (`/sistema` e `/api`)
+
+Sistema interno para a equipe do galpão (tablets) montar relatórios de
+manutenção que o escritório recebe e acompanha. Desenho completo em
+`docs/superpowers/specs/2026-11-27-sistema-relatorios-manutencao-design.md`;
+contrato da API (rotas, respostas, erros) em `docs/sistema-api.md`.
+
+| Pasta | O quê |
+|---|---|
+| `servidor/` | API (módulos ES, sem dependências npm de runtime) |
+| `functions/api/[[rota]].js` | Pages Function que repassa `/api/*` para `servidor/app.js` |
+| `migrations/` | Esquema do banco D1 |
+| `scripts/criar-usuario.mjs` | Gera o SQL do primeiro usuário do escritório |
+| `test/` | Testes da API (Vitest no runtime da Cloudflare) |
+
+```bash
+npm test                      # testes da API
+npm run sistema:migrar-local  # aplica as migrações no D1 local
+npm run sistema:dev           # site + API em http://localhost:8788
+```
+
+> No PowerShell 5.1, o `>` grava o arquivo em UTF-16 e o `wrangler d1 execute --file` pode não conseguir ler. Gere o `.sql` do primeiro usuário pelo Git Bash, ou use `| Out-File -Encoding utf8 usuario.sql`.
+
+> **Banco e fotos na Cloudflare.** Produção (`main`): D1 `atraseven-sistema` e bucket R2 privado `atraseven-sistema`. Previews (os outros branches): D1 `atraseven-sistema-preview` e bucket `atraseven-sistema-preview`, declarados em `[env.preview]` no `wrangler.toml`, para testar sem gravar na produção. Migração nova: `npx wrangler d1 migrations apply atraseven-sistema --remote` e `npx wrangler d1 migrations apply atraseven-sistema-preview --remote --env preview`. Para voltar o banco a um ponto no tempo, use o Time Travel do D1 (`npx wrangler d1 time-travel info atraseven-sistema`).
+
+Decisões que não devem ser desfeitas:
+
+| Onde | Regra | Por quê |
+|---|---|---|
+| `servidor/app.js` | Escrita só com `Origin` igual à do próprio site | Proteção contra CSRF, somada ao `SameSite=Strict` |
+| `servidor/app.js` | Cabeçalhos de segurança postos no código | O `_headers` do Pages não se aplica a respostas de Functions |
+| `servidor/rotas/fotos.js` | Tipo conferido pelos bytes, sem SVG | SVG executa script; o tipo declarado pelo navegador não é confiável |
+| `servidor/rotas/fotos.js` | Bucket `atraseven-sistema` privado, download só pela API | Fotos de equipamentos de clientes não podem ficar públicas |
+| `servidor/cripto.js` | PBKDF2 com 100 000 iterações | É o máximo que o Workers aceita |
+| `servidor/rotas/sessao.js` | PBKDF2 roda mesmo com e-mail inexistente | Tempo de resposta igual não revela quais e-mails existem |
+| `servidor/rotas/relatorios.js` | Checklist copiado na criação do relatório | Editar o modelo não pode mudar relatórios antigos |
+| `servidor/limites.js` | A tentativa é contada antes de verificar; login certo devolve a vaga do IP | Requisições simultâneas não furam o limite, e o escritório que sai por um IP só não se tranca |
+| `servidor/app.js` | `X-Tecnico` conferido uma vez, antes da rota, em toda escrita do tablet | Nenhuma rota nova esquece de identificar o técnico |
+| `migrations/` | `id_local` único em relatórios, peças, horas e fotos | A fila do tablet reenvia quando a rede falha; sem isso, cada reenvio vira uma duplicata |
+| `servidor/rotas/tablets.js` | Cada erro de ativação conta contra todos os códigos válidos (5 erros invalidam) | Torna o chute do código inviável. Efeito colateral aceito: qualquer pessoa pode invalidar os códigos pendentes errando 5 vezes; basta o escritório gerar outro código |
+| `sistema/js/fila.js` | Toda alteração do tablet passa pela fila no `localStorage` e só sai quando a API confirma | A rede do galpão falha; fechar o app ou perder o sinal não pode perder o que o técnico preencheu |
+| `sistema/js/` | Criações mandam `id_local`; a fila manda o `X-Tecnico` de quem fez a alteração | Reenviar não duplica, e a autoria fica certa mesmo se outro técnico pegar o tablet antes de a alteração subir |
+| `scripts/copiar-vendor.mjs` | Preact e htm em `sistema/vendor/`, com o import de `preact` reescrito | Sem CDN e sem import map: a CSP de `/sistema` não aceita script inline |
+| `_headers` | `/sistema/*` desliga (`!`) a CSP e a Permissions-Policy do site e põe as próprias | O site bloqueia a câmera; sem o `!` o navegador aplicaria as duas CSPs juntas |
+| `sistema/sw.js` | Service worker só para `/sistema/`, rede primeiro | Versão nova chega sempre que há internet; a `/api` nunca vem do cache |
+| `sistema/js/relatorio-local.js` | Toda alteração do relatório passa por `aplicarAlteracao` (a mesma que vai para a fila), e ao abrir o relatório a fila é reaplicada sobre o que vem do servidor | Uma regra só para mostrar a alteração na hora e depois de recarregar; sem isso, o que ainda não subiu some da tela e o técnico lança de novo (duplica) |
+| `sistema/js/api.js` | Toda requisição tem tempo limite (30 s; foto, 2 min) | Uma requisição pendurada no Wi-Fi do galpão travaria a fila do relatório para sempre |
+| `sistema/js/escritorio/relatorio.js` | "Imprimir" carrega todas as fotos antes de chamar `print()` | As fotos carregam só quando aparecem na tela; sem isso, saem em branco no PDF |
+| `sistema/js/escritorio/app.js` | O menu reconta os não vistos a cada troca de tela e ao abrir um relatório | Abrir o relatório é o que o marca como visto; contar só de minuto em minuto deixava o número errado |
+| `playwright.config.mjs` | E2E no Edge do PC (`channel: "msedge"`), com banco próprio em `.wrangler/e2e` | Nada de navegador baixado, e os testes nunca mexem no banco de desenvolvimento |
+
+### App do tablet (`/sistema`)
+
+Para testar localmente:
+
+```bash
+npm run sistema:migrar-local   # esquema do D1 local
+npm run sistema:semear-local   # dados de exemplo (também renova o código do tablet)
+npm run sistema:dev            # monta public/ e sobe site + API + app
+```
+
+Abra `http://localhost:8788/sistema/` e ative com o código **123456**. Os dados de exemplo trazem os técnicos João, Maria e Pedro, o tipo "Coroa e sem-fim" com 8 itens, o cliente "Mineradora Alfa" com um equipamento, e o usuário do escritório `teste@atraseven.local` / `senha-local-123` (só no banco local).
+
+- Se o D1 local foi criado antes da coluna `id_local` (commit `8a47307`), apague `.wrangler/state/v3/d1` e `.wrangler/state/v3/r2` e rode `npm run sistema:migrar-local` de novo.
+- O app roda sem build: os arquivos de `sistema/` vão como estão. Depois de mudar algo em `sistema/`, `node build.mjs` (ou `npm run sistema:dev`) atualiza `public/sistema/`, que é comitada.
+- Para atualizar o Preact ou o htm: mude a versão no `package.json`, rode `npm install` e `npm run sistema:vendor`.
+- Os ícones saem de `npm run sistema:icones`.
+- O painel de navegador embutido do Claude não registra service worker. Para conferir o PWA, use o Chrome ou o Edge.
+
+### App do escritório e testes E2E
+
+- No PC, abra `/sistema/#/entrar` (ou o link "É do escritório?" da tela de ativação). Localmente, entre com `teste@atraseven.local` / `senha-local-123`.
+- O menu mostra quantos relatórios enviados ainda não foram abertos. Os filtros da lista ficam no endereço: dá para recarregar e guardar nos favoritos.
+- "Imprimir / Salvar PDF", no relatório, usa a impressão do navegador com uma folha própria (marca no topo, sem menu, fotos em grade).
+- `npm run e2e` roda o caminho completo no Edge do PC (Playwright, sem baixar navegador): o escritório autoriza um tablet, dois tablets preenchem e enviam o mesmo relatório, e o escritório recebe e reabre. Ele sobe um servidor próprio na porta 8799, com banco em `.wrangler/e2e`, recriado a cada execução.

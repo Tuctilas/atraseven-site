@@ -6,7 +6,14 @@
   "scripts": {
     "build": "node build.mjs",
     "start": "node js/api-example.js",
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "sistema:dev": "node build.mjs && wrangler pages dev public --port 8788",
+    "sistema:migrar-local": "wrangler d1 migrations apply atraseven-sistema --local",
+    "sistema:semear-local": "node scripts/semear-local.mjs && wrangler d1 execute atraseven-sistema --local --file=.wrangler/semente-local.sql",
+    "sistema:vendor": "node scripts/copiar-vendor.mjs",
+    "sistema:icones": "node scripts/gerar-icones.mjs",
+    "e2e": "playwright test"
   },
   "keywords": [],
   "author": "",
@@ -22,5 +29,13 @@
     "jsonwebtoken": "^9.0.3",
     "multer": "^2.2.0",
     "nodemailer": "^9.0.3"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-plugin": "1.10.0",
+    "@playwright/test": "1.65.1",
+    "htm": "3.1.1",
+    "preact": "10.29.8",
+    "vitest": "5.1.2",
+    "wrangler": "4.169.0"
   }
 }

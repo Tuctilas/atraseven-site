@@ -1,0 +1,16 @@
+{
+  "name": "Relatórios ATRA SEVEN",
+  "short_name": "Relatórios",
+  "description": "Relatórios de manutenção do galpão ATRA SEVEN.",
+  "lang": "pt-BR",
+  "start_url": "/sistema/",
+  "scope": "/sistema/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#ffffff",
+  "theme_color": "#168a63",
+  "icons": [
+    { "src": "icones/icone-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "icones/icone-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}

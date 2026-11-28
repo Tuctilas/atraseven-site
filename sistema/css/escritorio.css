@@ -1,0 +1,133 @@
+/* escritorio.css | App do escritório (PC, mouse): menu lateral, tabelas,
+   filtros, foto ampliada e a folha de impressão do relatório. Usa os
+   tokens de sistema.css; o escritório tem texto e alvos menores que o
+   tablet. */
+
+.e-app { display: grid; grid-template-columns: 230px 1fr; min-height: 100vh; font-size: 16px; }
+.e-app .botao { min-height: 44px; padding: 0 16px; font-size: 18px; }
+.e-app .botao-pequeno { min-height: 36px; padding: 0 12px; font-size: 16px; }
+.e-app .entrada { min-height: 42px; padding: 6px 10px; }
+.e-app .campo-rotulo { font-size: 15px; }
+
+/* ── Menu ─────────────────────────────────────────────────── */
+.e-menu {
+  position: sticky; top: 0; height: 100vh; display: flex; flex-direction: column; gap: 2px;
+  padding: 16px 12px; background: var(--superficie); border-right: 1px solid var(--borda);
+}
+.e-marca { font-size: 26px; margin: 0 6px 18px; }
+.e-menu-item {
+  display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-radius: 8px;
+  color: var(--texto); text-decoration: none; font: 600 18px var(--font-cond);
+}
+.e-menu-item:hover { background: var(--superficie-2); }
+.e-menu-atual { background: var(--primaria-suave); color: var(--primaria-escura); }
+.e-menu-rodape { margin-top: auto; display: flex; flex-direction: column; gap: 4px; padding: 12px; color: var(--texto-2); }
+.e-menu-rodape .botao-link { min-height: 32px; text-align: left; }
+
+/* ── Páginas ──────────────────────────────────────────────── */
+.e-conteudo { padding: 24px 32px 64px; min-width: 0; }
+.e-pagina { max-width: 1200px; }
+.e-topo { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; margin-bottom: 16px; }
+.e-titulo { flex: 1; margin: 0; font: 40px/1.05 var(--font-display); letter-spacing: 0.02em; }
+.e-voltar { width: 100%; color: var(--texto-2); text-decoration: none; font: 600 16px var(--font-cond); }
+.e-acoes { display: flex; flex-wrap: wrap; gap: 8px; }
+.e-subtitulo { font: 600 22px/1.2 var(--font-cond); margin: 24px 0 10px; }
+.e-bloco { margin-bottom: 8px; }
+.e-cartao { padding: 16px 20px; margin-bottom: 16px; border: 1px solid var(--borda); border-radius: var(--raio); background: var(--superficie); }
+.e-colunas { display: grid; grid-template-columns: minmax(280px, 380px) 1fr; gap: 24px; align-items: start; }
+.e-colunas .e-subtitulo:first-child { margin-top: 0; }
+.e-linha-status { color: var(--texto-2); margin: 0 0 8px; }
+.e-texto-longo { white-space: pre-wrap; }
+.e-form { display: flex; flex-direction: column; gap: 12px; }
+
+/* ── Filtros ──────────────────────────────────────────────── */
+.e-filtros {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 10px 14px; align-items: end;
+  padding: 14px 16px; margin-bottom: 16px; border-radius: var(--raio); background: var(--superficie);
+}
+.e-filtro-busca { grid-column: span 2; }
+.e-filtros .acoes { flex-wrap: nowrap; }
+.e-chip { display: inline-flex; gap: 10px; padding: 6px 12px; border-radius: 16px; background: var(--primaria-suave); }
+.e-chip a { text-decoration: none; font-weight: 700; }
+
+/* ── Tabelas ──────────────────────────────────────────────── */
+.e-tabela { width: 100%; border-collapse: collapse; margin-bottom: 12px; }
+.e-tabela caption { text-align: left; font: 600 18px var(--font-cond); padding: 12px 0 6px; }
+.e-tabela th, .e-tabela td { padding: 8px 10px; border-bottom: 1px solid var(--borda); text-align: left; vertical-align: top; }
+.e-tabela th { font: 600 15px var(--font-cond); color: var(--texto-2); text-transform: uppercase; letter-spacing: 0.04em; }
+.e-tabela tbody tr:hover { background: var(--superficie); }
+.e-tabela tfoot td { font-weight: 700; border-bottom: 0; }
+.e-nao-visto td { font-weight: 700; background: #f2faf6; }
+.e-ponto { display: inline-block; width: 9px; height: 9px; margin-right: 6px; border-radius: 50%; background: var(--primaria); }
+.e-inativo td { color: var(--texto-2); }
+.e-acoes-linha { white-space: nowrap; text-align: right; }
+.e-acoes-linha .botao + .botao { margin-left: 6px; }
+.e-ordem { white-space: nowrap; }
+/* Mesmas larguras em todas as seções (uma tabela por seção). */
+.e-checklist { table-layout: fixed; }
+.e-checklist th:nth-child(1) { width: 38%; }
+.e-checklist th:nth-child(2) { width: 22%; }
+.e-checklist th:nth-child(4) { width: 14%; }
+.e-paginacao { display: flex; justify-content: space-between; align-items: center; gap: 12px; color: var(--texto-2); }
+
+/* ── Status e estados ─────────────────────────────────────── */
+.e-status { display: inline-block; padding: 2px 10px; border-radius: 12px; font: 600 15px var(--font-cond); background: var(--superficie-2); }
+.e-status-enviado { background: #fff7d6; color: #6b5600; }
+.e-status-recebido { background: #e3eefc; color: #1b4f8a; }
+.e-status-orcado { background: var(--primaria-suave); color: var(--primaria-escura); }
+.e-resumo { display: flex; flex-wrap: wrap; gap: 8px; }
+.e-estado { display: inline-block; padding: 1px 8px; border-radius: 10px; font: 600 15px var(--font-cond); border: 1px solid; }
+.e-estado-ok { color: var(--ok); border-color: var(--ok); }
+.e-estado-atencao { color: #6b5600; border-color: #b38f00; background: #fff7d6; }
+.e-estado-substituir { color: var(--substituir); border-color: var(--substituir); }
+.e-estado-na { color: var(--na); border-color: var(--na); }
+
+/* ── Fotos e eventos ──────────────────────────────────────── */
+.e-fotos { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 14px; }
+.e-foto { display: flex; flex-direction: column; gap: 6px; width: 100%; padding: 0; border: 0; background: none; text-align: left; cursor: zoom-in; color: var(--texto-2); font-size: 14px; }
+.e-foto img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 8px; background: var(--superficie-2); }
+.e-eventos { list-style: none; padding: 0; margin: 0; }
+.e-eventos li { padding: 6px 0; border-bottom: 1px solid var(--borda); }
+.e-eventos span { color: var(--texto-2); margin-right: 8px; }
+.e-ampliada {
+  position: fixed; inset: 0; z-index: 30; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px;
+  padding: 24px; background: rgba(0, 0, 0, 0.88); color: #fff;
+}
+.e-ampliada img { max-width: 100%; max-height: calc(100vh - 140px); object-fit: contain; }
+.e-ampliada .botao { background: #fff; }
+.e-codigo { text-align: center; }
+.e-codigo-numero { margin: 8px 0; font: 72px/1 var(--font-display); letter-spacing: 0.3em; color: var(--primaria-escura); }
+
+.so-impressao { display: none; }
+
+@media (max-width: 800px) {
+  .e-app { grid-template-columns: 1fr; }
+  .e-menu { position: static; height: auto; flex-direction: row; flex-wrap: wrap; }
+  .e-marca, .e-menu-rodape { display: none; }
+  .e-conteudo { padding: 16px; }
+  .e-colunas { grid-template-columns: 1fr; }
+  .e-filtro-busca { grid-column: auto; }
+}
+
+/* ── Impressão / PDF (Imprimir no relatório) ──────────────── */
+@media print {
+  @page { margin: 14mm 12mm; }
+  body { font-size: 11pt; }
+  .e-app { display: block; font-size: 11pt; }
+  .nao-imprimir, .avisos, .e-ampliada { display: none !important; }
+  .so-impressao { display: flex; }
+  /* A marca vem antes do título no papel. */
+  .e-pagina { display: flex; flex-direction: column; }
+  .e-cabecalho-impressao { order: -1; }
+  .e-cabecalho-impressao { align-items: center; gap: 12px; padding-bottom: 8px; margin-bottom: 12px; border-bottom: 2px solid var(--primaria); }
+  .e-conteudo { padding: 0; }
+  .e-titulo { font-size: 26pt; }
+  .e-subtitulo { font-size: 14pt; margin: 14px 0 6px; break-after: avoid; }
+  .e-tabela th, .e-tabela td { padding: 4px 6px; }
+  .e-tabela tr, .e-foto, .dados { break-inside: avoid; }
+  .e-fotos { grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .e-foto { font-size: 9pt; color: #000; }
+  a { color: inherit; text-decoration: none; }
+  .e-nao-visto td { background: none; }
+  .e-status, .e-estado, .e-status-enviado, .e-estado-atencao { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+}

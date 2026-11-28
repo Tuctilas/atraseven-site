@@ -1,0 +1,221 @@
+# Contrato da API do sistema de relatórios
+
+Referência para quem escreve o front (`/sistema`: tablet e escritório). O
+código é a fonte da verdade (`servidor/`); este documento diz **o que o front
+pode esperar**. Mudou uma rota? Atualize aqui no mesmo commit.
+
+Desenho geral e motivos: `docs/superpowers/specs/2026-11-27-sistema-relatorios-manutencao-design.md`.
+
+## Convenções
+
+- Tudo em `/api`, JSON em UTF-8 (exceto upload e download de foto).
+- **Sessão** por cookie `atra_sessao` (`HttpOnly`): o front não lê nem
+  manda o token; basta `fetch(..., { credentials: "same-origin" })`.
+  Escritório: 8 h sem uso. Tablet: 365 dias sem uso. Toda resposta
+  autenticada renova o cookie.
+- **Escrita** (`POST`, `PUT`, `PATCH`, `DELETE`) só com `Origin` igual à do
+  site (o navegador já manda). Outra origem: `403`.
+- **`X-Tecnico: <id>`** é obrigatório em **toda escrita do tablet** (inclusive
+  cadastro de cliente e equipamento). É o técnico escolhido em *Quem é você?*.
+  Faltando, inválido ou técnico desativado: `400` com `codigo: "tecnico_invalido"`.
+  O escritório não manda.
+- Datas e horas: ISO-8601 UTC (`2026-11-27T13:45:00.000Z`). Campos só de dia
+  (`data`, filtros `de`/`ate`): `AAAA-MM-DD`, no horário de Brasília.
+- Booleanos (`ativo`) chegam e saem como `true`/`false`.
+- Campos de texto são aparados; texto vazio ou só espaços vira `null`.
+- `:id` que não é inteiro positivo dá `404`.
+
+## Erros
+
+Todo erro é JSON:
+
+```json
+{ "erro": "Mensagem para mostrar ao usuário.", "codigo": "nao_editavel", "status_atual": "enviado" }
+```
+
+`erro` está sempre presente e já pode ir para a tela. O resto é opcional:
+
+| Campo | Quando vem |
+|---|---|
+| `campos` | `400` de validação: `{ "<campo>": "<motivo>" }` |
+| `codigo` | Situações que o front trata de forma específica (tabela abaixo) |
+| `status_atual` | Junto de `nao_editavel` e `transicao_invalida`, quando se sabe |
+| `faltando` | Junto de `incompleto` (lista do que falta preencher) |
+
+| Status | `codigo` | Significado e o que o front faz |
+|---|---|---|
+| 400 | — | `campos` diz o que corrigir |
+| 400 | `tecnico_invalido` | Voltar para *Quem é você?*, **sem tirar a alteração da fila** (o técnico pode ter sido desativado; outro técnico reenvia) |
+| 401 | `sem_sessao` | Sessão expirou ou tablet revogado: tela de entrada, **preservando a fila** |
+| 401 | — | Só no login: e-mail ou senha inválidos |
+| 403 | — | Papel sem permissão ou `Origin` errado (bug do front) |
+| 404 | — | Não existe |
+| 405 | — | Método errado na rota (bug do front) |
+| 409 | `nao_editavel` | Relatório não está mais em andamento: passar para só leitura e tirar a alteração da fila |
+| 409 | `transicao_invalida` | Mudança de status fora de ordem ou concorrente: recarregar |
+| 409 | `limite_fotos` | Já tem 60 fotos |
+| 409 | `id_local_em_uso` | O mesmo `id_local` foi usado em outro relatório (bug do front) |
+| 409 | `email_em_uso` | Já existe usuário com o e-mail |
+| 409 | `proprio_usuario` | Tentou desativar a si mesmo |
+| 409 | `nome_em_uso` | Já existe tipo de redutor com o nome |
+| 413 | — | Foto acima de 5 MB |
+| 415 | — | Foto que não é JPEG, PNG ou WebP |
+| 422 | `incompleto` | Envio com itens faltando; `faltando` lista cada um |
+| 429 | `muitas_tentativas` | Limite de login ou de ativação |
+| 500 | — | Erro interno; pode reenviar |
+
+## Fila do tablet e reenvio
+
+A fila do tablet reenvia quando a rede falha. Para o reenvio ser seguro:
+
+- **Criações** (`POST` de relatório, peça, hora e foto) aceitam `id_local`:
+  um identificador gerado no tablet na hora em que o registro nasce
+  (`crypto.randomUUID()`), de 8 a 64 letras, números ou hífens, guardado
+  junto da alteração na fila. Se o servidor já gravou aquele `id_local`,
+  devolve o registro existente com **`200`** em vez de `201`, sem duplicar.
+  Isso vale mesmo que o relatório tenha sido enviado nesse meio-tempo.
+  **O app do tablet deve mandar sempre.**
+- **`PATCH`** é seguro de repetir: vale a última gravação.
+- **`DELETE`** repetido dá `404` (ou `409 nao_editavel`, se o relatório já
+  saiu de em andamento): trate como feito.
+- **`POST /enviar`** repetido dá `409 nao_editavel` com `status_atual` diferente
+  de `em_andamento`: trate como feito.
+
+## Rotas
+
+Papéis: **E** = escritório, **T** = tablet. Corpo em JSON salvo indicação.
+
+### Sessão
+
+| Rota | Papel | Corpo | Resposta |
+|---|---|---|---|
+| `POST /api/escritorio/login` | público | `{ email, senha }` | `200 { papel: "escritorio", nome }` + cookie · `401` · `429` |
+| `POST /api/escritorio/logout` | E | — | `{ ok: true }` e apaga o cookie |
+| `POST /api/tablets/ativar` | público | `{ codigo }` (6 dígitos) | `201 { papel: "tablet", nome }` + cookie · `400` · `429` |
+| `GET /api/sessao` | E, T | — | `{ papel, nome }` (nome do usuário ou do tablet) |
+
+### Tablets e usuários (escritório)
+
+| Rota | Corpo | Resposta |
+|---|---|---|
+| `POST /api/tablets/codigo` | `{ nome }` (nome que o tablet vai ter) | `201 { codigo, expira_em }` (10 min, uso único) |
+| `GET /api/tablets` | — | `[{ id, nome, criado_em, ultimo_uso_em, revogado_em }]` |
+| `POST /api/tablets/:id/revogar` | — | `{ ok: true }` |
+| `GET /api/usuarios` | — | `[{ id, nome, email, ativo }]` |
+| `POST /api/usuarios` | `{ nome, email, senha }` (senha ≥ 10) | `201` usuário · `409 email_em_uso` |
+| `PATCH /api/usuarios/:id` | `{ nome?, senha?, ativo? }` | usuário · `409 proprio_usuario`. Trocar senha ou desativar derruba as outras sessões dele |
+
+### Cadastros
+
+| Rota | Papel | Corpo / query | Resposta |
+|---|---|---|---|
+| `GET /api/tecnicos` | E, T | — | `[{ id, nome, ativo }]` (o tablet só recebe os ativos) |
+| `POST /api/tecnicos` | E | `{ nome }` | `201` técnico |
+| `PATCH /api/tecnicos/:id` | E | `{ nome?, ativo? }` | técnico |
+| `GET /api/clientes` | E, T | `?q=` (nome, CNPJ ou cidade) `&pagina=` | `{ clientes: [cliente], total, pagina, por_pagina: 50 }` |
+| `GET /api/clientes/:id` | E, T | — | cliente |
+| `POST /api/clientes` | E, T | `{ nome, cnpj?, cidade?, contato? }` | `201` cliente |
+| `PATCH /api/clientes/:id` | E, T | os mesmos, parciais | cliente |
+| `GET /api/equipamentos` | E, T | `?cliente_id=` (obrigatório) | `[equipamento]` |
+| `GET /api/equipamentos/:id` | E, T | — | equipamento |
+| `GET /api/equipamentos/:id/historico` | E, T | — | `[{ id, numero_os, status, defeito_relatado, criado_em, enviado_em }]`, do mais novo |
+| `POST /api/equipamentos` | E, T | `{ cliente_id, tipo_id, fabricante?, modelo?, numero_serie?, tag?, observacoes? }` | `201` equipamento |
+| `PATCH /api/equipamentos/:id` | E, T | os mesmos menos `cliente_id`, parciais | equipamento |
+| `GET /api/tipos` | E, T | — | `[{ id, nome, ativo, criado_em }]` (o tablet só recebe os ativos) |
+| `GET /api/tipos/:id` | E | — | tipo + `itens: [item de checklist]` |
+| `POST /api/tipos` | E | `{ nome }` | `201` tipo · `409 nome_em_uso` |
+| `PATCH /api/tipos/:id` | E | `{ nome?, ativo? }` | tipo · `409 nome_em_uso` |
+| `POST /api/tipos/:id/itens` | E | `{ secao, rotulo, formato, unidade?, referencia? }` | `201` item de checklist |
+| `PATCH /api/itens/:id` | E | os mesmos + `ativo?`, parciais | item de checklist |
+| `PUT /api/tipos/:id/ordem` | E | `{ ids: [...] }` (todos os itens do tipo, na ordem nova) | tipo com itens |
+
+- **cliente**: `{ id, nome, cnpj, cidade, contato, criado_em, atualizado_em }`
+- **equipamento**: `{ id, cliente_id, cliente_nome, tipo_id, tipo_nome, fabricante, modelo, numero_serie, tag, observacoes, criado_em, atualizado_em }`
+- **item de checklist** (modelo): `{ id, secao, ordem, rotulo, formato, unidade, referencia, ativo }`.
+  `formato` é `estado`, `medida` ou `texto`; `unidade` é obrigatória em
+  `medida` e sempre `null` nos outros.
+
+Nada é apagado: técnicos, tipos e itens de checklist são desativados.
+
+### Relatórios
+
+| Rota | Papel | Corpo / query | Resposta |
+|---|---|---|---|
+| `GET /api/relatorios` | E, T | filtros abaixo | `{ relatorios: [resumo], total, pagina, por_pagina: 50 }`, da alteração mais recente para a mais antiga |
+| `GET /api/relatorios/contagem` | E | — | `{ nao_vistos }` (enviados que o escritório ainda não abriu) |
+| `POST /api/relatorios` | T | `{ equipamento_id, numero_os, defeito_relatado?, id_local? }` | `201` relatório completo (`200` no reenvio) |
+| `GET /api/relatorios/:id` | E, T | — | relatório completo. O escritório abrir um relatório enviado marca `visto_escritorio_em` |
+| `PATCH /api/relatorios/:id` | T | `{ numero_os?, defeito_relatado?, observacoes? }` | `{ ok: true }` · `409 nao_editavel` |
+
+Filtros da lista (todos opcionais, combináveis): `status`, `cliente_id`,
+`os` (número exato), `tecnico_id` (criou, enviou ou preencheu algum item),
+`de` e `ate` (dia de criação, `AAAA-MM-DD`), `q` (OS, defeito, observações,
+cliente, fabricante, modelo, série ou TAG) e `pagina`.
+
+- **resumo**: `{ id, numero_os, status, criado_em, atualizado_em, enviado_em, visto_escritorio_em, cliente_id, cliente_nome, equipamento_id, fabricante, modelo, numero_serie, tag, criado_por_nome, atualizado_por_nome, enviado_por_nome }`
+- **relatório completo**: as colunas do relatório (`id`, `id_local`,
+  `numero_os`, `equipamento_id`, `tipo_id`, `defeito_relatado`,
+  `observacoes`, `status`, `criado_por`, `criado_em`, `atualizado_por`,
+  `atualizado_em`, `enviado_por`, `enviado_em`, `visto_escritorio_em`), mais
+  `cliente_id`, `cliente_nome`, `fabricante`, `modelo`, `numero_serie`, `tag`,
+  `tipo_nome`, `criado_por_nome`, `atualizado_por_nome`, `enviado_por_nome` e
+  as listas `itens`, `fotos`, `pecas`, `horas` e `eventos`.
+- `status`: `em_andamento` → `enviado` → `recebido` → `orcado`.
+- `atualizado_por_nome` é o último técnico que mexeu; fica `null` quando a
+  última mudança foi do escritório (status ou reabertura).
+
+### Preenchimento (tablet, relatório em andamento)
+
+Cada campo é salvo sozinho; no mesmo campo vale a última gravação. Toda
+alteração marca o relatório com o técnico e a hora (`atualizado_por`/`atualizado_em`).
+
+| Rota | Corpo | Resposta |
+|---|---|---|
+| `PATCH /api/relatorios/:id/itens/:item_id` | o valor do formato do item (`valor_estado`, `valor_numero` ou `valor_texto`) e/ou `observacao` | `{ ok: true, atualizado_em, atualizado_por_nome }` |
+| `POST /api/relatorios/:id/pecas` | `{ descricao, quantidade, situacao, id_local? }` | `201` peça (`200` no reenvio) |
+| `PATCH /api/relatorios/:id/pecas/:peca_id` | os mesmos, parciais | peça |
+| `DELETE /api/relatorios/:id/pecas/:peca_id` | — | `{ ok: true }` |
+| `POST /api/relatorios/:id/horas` | `{ tecnico_id, data, horas, atividade?, id_local? }` | `201` hora (`200` no reenvio) |
+| `PATCH /api/relatorios/:id/horas/:hora_id` | os mesmos, parciais | hora |
+| `DELETE /api/relatorios/:id/horas/:hora_id` | — | `{ ok: true }` |
+
+- `valor_estado`: `ok`, `atencao`, `substituir` ou `na`. Mandar o campo de
+  outro formato dá `400`. Mandar `null` apaga a resposta.
+- `situacao` da peça: `trocada` ou `necessaria`. `quantidade` de 0,01 a 100 000.
+- `horas`: de 0,25 a 24, em passos de 0,25.
+- **item** (do relatório): `{ id, secao, ordem, rotulo, formato, unidade, referencia, valor_estado, valor_numero, valor_texto, observacao, atualizado_em, atualizado_por_nome }`
+- **peça**: `{ id, descricao, quantidade, situacao, atualizado_em, atualizado_por_nome }`
+- **hora**: `{ id, tecnico_id, tecnico_nome, data, horas, atividade }`
+- **evento**: `{ id, acao, detalhe, ator_tipo, ator_nome, criado_em }`;
+  `acao` é `criado`, `enviado`, `status` (o novo status em `detalhe`) ou `reaberto`.
+
+### Fotos
+
+| Rota | Papel | Corpo | Resposta |
+|---|---|---|---|
+| `POST /api/relatorios/:id/fotos` | T | `multipart/form-data`: `arquivo`, `etapa`, `legenda?`, `id_local?` | `201` foto (`200` no reenvio) · `409 limite_fotos` · `413` · `415` |
+| `GET /api/fotos/:id` | E, T | — | a imagem (`Cache-Control: private, max-age=86400`) |
+| `PATCH /api/fotos/:id` | T | `{ etapa?, legenda? }` | foto |
+| `DELETE /api/fotos/:id` | T | — | `{ ok: true }` |
+
+- `etapa`: `chegada`, `desmontagem`, `dano`, `montagem` ou `outro`.
+- Só JPEG, PNG e WebP, conferidos pelos bytes (o tipo do arquivo tem que
+  bater). Até 5 MB e 60 fotos por relatório.
+- **foto**: `{ id, etapa, legenda, bytes, mime, criado_em, enviado_por_nome, url }`.
+  Use `url` no `<img>`; a imagem só sai com sessão.
+
+### Ciclo
+
+| Rota | Papel | Corpo | Resposta |
+|---|---|---|---|
+| `POST /api/relatorios/:id/enviar` | T | — | `{ ok: true, status: "enviado" }` · `422 incompleto` · `409 nao_editavel` |
+| `POST /api/relatorios/:id/status` | E | `{ status: "recebido" \| "orcado" }` | `{ ok: true, status }` · `409 transicao_invalida` |
+| `POST /api/relatorios/:id/reabrir` | E | — | `{ ok: true, status: "em_andamento" }` · `409 transicao_invalida` |
+
+Para enviar, `numero_os` e **todos** os itens precisam estar respondidos:
+`estado` com valor; `medida` com número **ou** observação; `texto` não vazio.
+`faltando` traz `{ tipo: "campo", campo, rotulo }` ou
+`{ tipo: "item", id, secao, rotulo }` para o app levar o técnico até cada um.
+
+O status só anda para a frente (`enviado` → `recebido` → `orcado`). Reabrir
+volta qualquer status enviado para `em_andamento` e limpa o envio.

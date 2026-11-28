@@ -28,3 +28,11 @@ dist-prototipo/
 
 # Estado local do wrangler (cache/config da CLI do Cloudflare)
 .wrangler/
+
+# SQL gerado por scripts/criar-usuario.mjs (contém hash de senha).
+# O repositório é público: nunca comitar.
+usuario*.sql
+
+# Resultados dos testes E2E (Playwright)
+test-results/
+playwright-report/

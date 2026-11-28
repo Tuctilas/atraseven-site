@@ -1,0 +1,85 @@
+import { describe, it, expect } from "vitest";
+import { chamar, entrarEscritorio, ativarTablet, criarTecnico } from "./ajuda.js";
+
+describe("usuários do escritório", () => {
+  it("cria usuário, que consegue entrar", async () => {
+    const { cookie } = await entrarEscritorio();
+    const novo = await chamar("POST", "/api/usuarios", { corpo: { nome: "Bia", email: "Bia@AtraSeven.com.br", senha: "outra-senha-123" }, cookie });
+    expect(novo.status).toBe(201);
+    expect(novo.dados).toMatchObject({ nome: "Bia", email: "bia@atraseven.com.br", ativo: true });
+    expect(novo.dados).not.toHaveProperty("senha_hash");
+    const login = await chamar("POST", "/api/escritorio/login", { corpo: { email: "bia@atraseven.com.br", senha: "outra-senha-123" } });
+    expect(login.status).toBe(200);
+    const lista = await chamar("GET", "/api/usuarios", { cookie });
+    expect(lista.dados.map((u) => u.nome)).toEqual(["Ana Escritório", "Bia"]);
+  });
+
+  it("recusa senha curta, e-mail inválido e e-mail repetido", async () => {
+    const { cookie } = await entrarEscritorio();
+    const criar = (corpo) => chamar("POST", "/api/usuarios", { corpo, cookie });
+    expect((await criar({ nome: "X", email: "x@a.com", senha: "curta" })).dados.campos).toEqual({ senha: "mínimo de 10 caracteres" });
+    expect((await criar({ nome: "X", email: "sem-arroba", senha: "senha-longa-123" })).dados.campos).toEqual({ email: "e-mail inválido" });
+    const repetido = await criar({ nome: "X", email: "ANA@atraseven.com.br", senha: "senha-longa-123" });
+    expect(repetido.status).toBe(409);
+    expect(repetido.dados.erro).toBe("Já existe um usuário com este e-mail.");
+  });
+
+  it("desativar um usuário derruba a sessão dele; não dá para desativar a si mesmo", async () => {
+    const ana = await entrarEscritorio();
+    const bia = await entrarEscritorio({ nome: "Bia", email: "bia@atraseven.com.br" });
+    const r = await chamar("PATCH", `/api/usuarios/${bia.id}`, { corpo: { ativo: false }, cookie: ana.cookie });
+    expect(r.dados.ativo).toBe(false);
+    expect((await chamar("GET", "/api/sessao", { cookie: bia.cookie })).status).toBe(401);
+    const proprio = await chamar("PATCH", `/api/usuarios/${ana.id}`, { corpo: { ativo: false }, cookie: ana.cookie });
+    expect(proprio.status).toBe(409);
+    expect(proprio.dados.erro).toBe("Você não pode desativar o próprio usuário.");
+  });
+
+  it("trocar a senha faz a antiga parar de funcionar", async () => {
+    const ana = await entrarEscritorio();
+    await chamar("PATCH", `/api/usuarios/${ana.id}`, { corpo: { senha: "senha-nova-456" }, cookie: ana.cookie });
+    const login = (senha) => chamar("POST", "/api/escritorio/login", { corpo: { email: ana.email, senha } });
+    expect((await login(ana.senha)).status).toBe(401);
+    expect((await login("senha-nova-456")).status).toBe(200);
+    expect((await chamar("GET", "/api/sessao", { cookie: ana.cookie })).status).toBe(200);
+  });
+
+  it("PATCH em usuário inexistente é 404 e tablet não acessa usuários", async () => {
+    const { cookie } = await entrarEscritorio();
+    expect((await chamar("PATCH", "/api/usuarios/999", { corpo: { nome: "X" }, cookie })).status).toBe(404);
+    const tablet = await ativarTablet(cookie);
+    expect((await chamar("GET", "/api/usuarios", { cookie: tablet })).status).toBe(403);
+  });
+});
+
+describe("técnicos", () => {
+  it("o escritório cria, renomeia e desativa", async () => {
+    const { cookie } = await entrarEscritorio();
+    const novo = await chamar("POST", "/api/tecnicos", { corpo: { nome: "Carlos" }, cookie });
+    expect(novo.status).toBe(201);
+    expect(novo.dados).toMatchObject({ nome: "Carlos", ativo: true });
+    const renomeado = await chamar("PATCH", `/api/tecnicos/${novo.dados.id}`, { corpo: { nome: "Carlos Souza" }, cookie });
+    expect(renomeado.dados.nome).toBe("Carlos Souza");
+    const desativado = await chamar("PATCH", `/api/tecnicos/${novo.dados.id}`, { corpo: { ativo: false }, cookie });
+    expect(desativado.dados.ativo).toBe(false);
+  });
+
+  it("o tablet vê só os ativos, em ordem alfabética, e não cria", async () => {
+    const { cookie } = await entrarEscritorio();
+    await criarTecnico("Zé");
+    await criarTecnico("André");
+    await criarTecnico("Inativo", false);
+    const tablet = await ativarTablet(cookie);
+    const lista = await chamar("GET", "/api/tecnicos", { cookie: tablet });
+    expect(lista.dados.map((t) => t.nome)).toEqual(["André", "Zé"]);
+    expect((await chamar("GET", "/api/tecnicos", { cookie })).dados).toHaveLength(3);
+    expect((await chamar("POST", "/api/tecnicos", { corpo: { nome: "X" }, cookie: tablet })).status).toBe(403);
+  });
+
+  it("PATCH sem campos é 400", async () => {
+    const { cookie } = await entrarEscritorio();
+    const id = await criarTecnico();
+    const r = await chamar("PATCH", `/api/tecnicos/${id}`, { corpo: {}, cookie });
+    expect(r).toMatchObject({ status: 400, dados: { erro: "Nada para salvar." } });
+  });
+});
