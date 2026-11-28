@@ -30,7 +30,7 @@ Na Fase 1, o formulário de contato **continua no Render** (`js/main.js` e `js/c
 - Módulos de regras (`servidor/site-conteudo.js`, `sistema/js/escritorio/regras.js`, `rotas.js`, `site-regras.js` e a parte pura de `site-foto.js`) não importam `preact.js`, `servicos.js`, banco nem bucket. Rodam nos testes sem DOM.
 - Toda rota nova declara papel. As de admin usam `["admin"]` e são barradas no servidor, não só escondidas no menu.
 - `docs/sistema-api.md` muda **no mesmo commit** de qualquer mudança de rota (regra do próprio documento).
-- `public/` é gerada por `node build.mjs` e comitada **só na Tarefa 11**. Nas Tarefas 1 a 10, não adicione `public/` aos commits, mesmo que o build tenha mudado arquivos lá.
+- `public/` é gerada por `node build.mjs` e comitada pela coordenação a cada publicação de lote (decisão 11) e na Tarefa 11. Quem implementa uma tarefa não adiciona `public/` aos commits, mesmo que o build tenha mudado arquivos lá.
 - Textos da tela, mensagens de erro, comentários e mensagens de commit em português do Brasil. Commits no estilo do repositório (verbo no presente: "Cria…", "Leva…") e terminados com a linha `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
 - Se o git do PC não tiver identidade, faça os commits com `git -c user.name="…" -c user.email="…" commit …`, usando o autor dos commits anteriores (`git log -1 --format="%an <%ae>"`). Não altere a configuração do git.
 - Comandos de teste: `npx vitest run <arquivo>` para um arquivo e `npm test` para a suíte toda (D1 e R2 locais, zerados antes de cada teste por `test/setup.js`).
@@ -47,6 +47,11 @@ Na Fase 1, o formulário de contato **continua no Render** (`js/main.js` e `js/c
 7. **Aviso de alterações não publicadas:** a tela pergunta antes de fechar ou recarregar a aba (`beforeunload`) e ao clicar num link `#/…` fora da tela Site. O botão Voltar do navegador não é interceptado.
 8. **Um login só (pedido do usuário em 2026-11-28):** o login do escritório passa a ser a única entrada, para relatórios e para o site. No rodapé do site, os dois links ("Área administrativa" e "Sistema de relatórios") viram um só, **"Área restrita"**, que abre direto o login do escritório (`/sistema/#/entrar`). Depois do login, o admin acha o site no menu (Site). Os endereços antigos `/adm.html` e `/adm` levam à tela Site.
 9. **Fácil e prático (pedido do usuário):** textos da tela em linguagem simples, sem termos técnicos, e o caminho mais curto para cada tarefa do dia a dia.
+11. **Publicação em lotes (pedido do usuário em 2026-11-28: "pode ir publicando os ajustes após confirmar que não quebra"):** cada lote vai ao ar quando as tarefas dele estão aprovadas na revisão. A ordem é A (Tarefas 1 a 6), B (7 e 8 juntas: a tela Site e o site lendo do sistema), C (9), D (10, com a migração 0003) e E (11).
+    - Antes de cada lote: `npm test`, `npm run e2e`, `node build.mjs` com `public/` comitada pela coordenação, e as migrações pendentes aplicadas no preview e na produção (todas são aditivas).
+    - Depois de cada lote: conferência em produção.
+    - A importação do conteúdo só acontece no lote B. Até ele ir ao ar, ninguém chama `/api/site/…` em produção, para o ADM antigo continuar sendo a fonte até a troca.
+    - Ações destrutivas (apagar objeto do bucket, `DELETE` em `site_versoes`, desligar o Render) continuam pedindo OK na hora.
 10. **Manter conectado (pedido do usuário em 2026-11-28, Tarefa 10):** caixa "Manter conectado neste computador" no login do escritório, desmarcada por padrão. Marcada, a sessão vale 30 dias sem uso naquele computador (renovada a cada uso); sem marcar, 8 h, como hoje.
 
 ## Mapa de arquivos
