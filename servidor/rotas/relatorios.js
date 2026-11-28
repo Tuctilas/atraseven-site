@@ -5,7 +5,7 @@
 import { json, lerJson, agoraIso } from "../http.js";
 import { texto, textos, numero, opcao, dataIso, idDaRota, erroCampo, idLocal, pagina } from "../validar.js";
 import { stmtAtualizar, padraoLike, jaGravado } from "../db.js";
-import { relatorioEditavel, relatorioCompleto, tocar, evento } from "../relatorio-base.js";
+import { relatorioEditavel, relatorioCompleto, tocar } from "../relatorio-base.js";
 
 const STATUS = ["em_andamento", "enviado", "recebido", "orcado"];
 const POR_PAGINA = 50;
@@ -102,28 +102,35 @@ export function registrar(add) {
     const equipamento = await env.DB.prepare("SELECT id, tipo_id FROM equipamentos WHERE id = ?").bind(equipamentoId).first();
     if (!equipamento) throw erroCampo("equipamento_id", "equipamento não encontrado");
 
+    // Relatório, cópia do checklist e evento numa transação só: nunca existe
+    // relatório sem checklist (o /enviar passaria sem item nenhum). Os passos
+    // 2 e 3 acham o relatório pelo id_local; sem id_local do tablet, o
+    // servidor gera um. Num reenvio simultâneo, o INSERT não faz nada e os
+    // NOT EXISTS impedem copiar o checklist ou registrar o evento duas vezes.
+    const chave = chaveLocal ?? crypto.randomUUID();
     const agora = agoraIso();
-    const novo = await env.DB.prepare(
-      `INSERT INTO relatorios (id_local, numero_os, equipamento_id, tipo_id, defeito_relatado, status, criado_por, criado_em, atualizado_por, atualizado_em)
-       VALUES (?, ?, ?, ?, ?, 'em_andamento', ?, ?, ?, ?) ON CONFLICT(id_local) DO NOTHING RETURNING id`
-    ).bind(chaveLocal, numeroOs, equipamento.id, equipamento.tipo_id, defeito, tecnico.id, agora, tecnico.id, agora).first();
-    // Dois reenvios simultâneos: o outro gravou primeiro.
-    if (!novo) return json(await relatorioCompleto(env, await jaGravado(env, "relatorios", chaveLocal)));
-
-    try {
+    const [inserido] = await env.DB.batch([
+      env.DB.prepare(
+        `INSERT INTO relatorios (id_local, numero_os, equipamento_id, tipo_id, defeito_relatado, status, criado_por, criado_em, atualizado_por, atualizado_em)
+         VALUES (?, ?, ?, ?, ?, 'em_andamento', ?, ?, ?, ?) ON CONFLICT(id_local) DO NOTHING RETURNING id`
+      ).bind(chave, numeroOs, equipamento.id, equipamento.tipo_id, defeito, tecnico.id, agora, tecnico.id, agora),
       // Cópia do checklist: o relatório fica imune a mudanças futuras no modelo.
-      await env.DB.batch([
-        env.DB.prepare(
-          `INSERT INTO relatorio_itens (relatorio_id, secao, ordem, rotulo, formato, unidade, referencia)
-           SELECT ?, secao, ordem, rotulo, formato, unidade, referencia FROM itens_checklist
-           WHERE tipo_id = ? AND ativo = 1 ORDER BY ordem, id`
-        ).bind(novo.id, equipamento.tipo_id),
-        evento(env, novo.id, "tecnico", tecnico.id, "criado"),
-      ]);
-    } catch (erro) {
-      await env.DB.prepare("DELETE FROM relatorios WHERE id = ?").bind(novo.id).run();
-      throw erro;
-    }
+      env.DB.prepare(
+        `INSERT INTO relatorio_itens (relatorio_id, secao, ordem, rotulo, formato, unidade, referencia)
+         SELECT r.id, i.secao, i.ordem, i.rotulo, i.formato, i.unidade, i.referencia
+         FROM relatorios r JOIN itens_checklist i ON i.tipo_id = r.tipo_id AND i.ativo = 1
+         WHERE r.id_local = ? AND NOT EXISTS (SELECT 1 FROM relatorio_itens x WHERE x.relatorio_id = r.id)
+         ORDER BY i.ordem, i.id`
+      ).bind(chave),
+      env.DB.prepare(
+        `INSERT INTO eventos (relatorio_id, ator_tipo, ator_id, acao, detalhe, criado_em)
+         SELECT r.id, 'tecnico', ?, 'criado', NULL, ? FROM relatorios r
+         WHERE r.id_local = ? AND NOT EXISTS (SELECT 1 FROM eventos e WHERE e.relatorio_id = r.id AND e.acao = 'criado')`
+      ).bind(tecnico.id, agora, chave),
+    ]);
+    const novo = inserido.results[0];
+    // Dois reenvios simultâneos: o outro gravou primeiro.
+    if (!novo) return json(await relatorioCompleto(env, await jaGravado(env, "relatorios", chave)));
     return json(await relatorioCompleto(env, novo.id), 201);
   });
 

@@ -77,7 +77,10 @@ export function registrar(add) {
       ]);
       nova = inserida.results[0];
     } catch (erro) {
-      await env.FOTOS.delete(chave);
+      // Erro ambíguo (ex.: a resposta do banco se perdeu depois de gravar):
+      // só apaga o objeto se a linha não ficou, senão a foto vira um 404.
+      const ficou = await env.DB.prepare("SELECT 1 FROM fotos WHERE r2_chave = ?").bind(chave).first().catch(() => true);
+      if (!ficou) await env.FOTOS.delete(chave);
       throw erro;
     }
     if (!nova) {

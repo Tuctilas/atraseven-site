@@ -45,8 +45,9 @@ Todo erro é JSON:
 | Status | `codigo` | Significado e o que o front faz |
 |---|---|---|
 | 400 | — | `campos` diz o que corrigir |
-| 400 | `tecnico_invalido` | Voltar para *Quem é você?* |
+| 400 | `tecnico_invalido` | Voltar para *Quem é você?*, **sem tirar a alteração da fila** (o técnico pode ter sido desativado; outro técnico reenvia) |
 | 401 | `sem_sessao` | Sessão expirou ou tablet revogado: tela de entrada, **preservando a fila** |
+| 401 | — | Só no login: e-mail ou senha inválidos |
 | 403 | — | Papel sem permissão ou `Origin` errado (bug do front) |
 | 404 | — | Não existe |
 | 405 | — | Método errado na rota (bug do front) |
@@ -75,7 +76,8 @@ A fila do tablet reenvia quando a rede falha. Para o reenvio ser seguro:
   Isso vale mesmo que o relatório tenha sido enviado nesse meio-tempo.
   **O app do tablet deve mandar sempre.**
 - **`PATCH`** é seguro de repetir: vale a última gravação.
-- **`DELETE`** repetido dá `404`: trate como feito.
+- **`DELETE`** repetido dá `404` (ou `409 nao_editavel`, se o relatório já
+  saiu de em andamento): trate como feito.
 - **`POST /enviar`** repetido dá `409 nao_editavel` com `status_atual` diferente
   de `em_andamento`: trate como feito.
 
@@ -139,7 +141,7 @@ Nada é apagado: técnicos, tipos e itens de checklist são desativados.
 
 | Rota | Papel | Corpo / query | Resposta |
 |---|---|---|---|
-| `GET /api/relatorios` | E, T | filtros abaixo | `{ relatorios: [resumo], total, pagina, por_pagina: 50 }`, do mais recente |
+| `GET /api/relatorios` | E, T | filtros abaixo | `{ relatorios: [resumo], total, pagina, por_pagina: 50 }`, da alteração mais recente para a mais antiga |
 | `GET /api/relatorios/contagem` | E | — | `{ nao_vistos }` (enviados que o escritório ainda não abriu) |
 | `POST /api/relatorios` | T | `{ equipamento_id, numero_os, defeito_relatado?, id_local? }` | `201` relatório completo (`200` no reenvio) |
 | `GET /api/relatorios/:id` | E, T | — | relatório completo. O escritório abrir um relatório enviado marca `visto_escritorio_em` |
@@ -159,6 +161,8 @@ cliente, fabricante, modelo, série ou TAG) e `pagina`.
   `tipo_nome`, `criado_por_nome`, `atualizado_por_nome`, `enviado_por_nome` e
   as listas `itens`, `fotos`, `pecas`, `horas` e `eventos`.
 - `status`: `em_andamento` → `enviado` → `recebido` → `orcado`.
+- `atualizado_por_nome` é o último técnico que mexeu; fica `null` quando a
+  última mudança foi do escritório (status ou reabertura).
 
 ### Preenchimento (tablet, relatório em andamento)
 

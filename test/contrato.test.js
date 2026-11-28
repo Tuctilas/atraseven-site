@@ -64,6 +64,17 @@ describe("id_local: reenvio da fila não duplica", () => {
     expect((await env.FOTOS.list({ prefix: `relatorios/${rel.id}/` })).objects).toHaveLength(1);
   });
 
+  it("relatório sem id_local: o servidor gera um, e cada criação tem o próprio checklist e evento", async () => {
+    const a = await novoRelatorio(c, "OS-A");
+    const b = await novoRelatorio(c, "OS-B");
+    expect(a.id_local).toMatch(/^[0-9a-f-]{36}$/);
+    expect(a.id_local).not.toBe(b.id_local);
+    expect([a.itens.length, b.itens.length]).toEqual([3, 3]);
+    expect(new Set([...a.itens, ...b.itens].map((i) => i.id)).size).toBe(6);
+    expect(await contar("relatorio_itens")).toBe(6);
+    expect(await contar("eventos")).toBe(2);
+  });
+
   it("sem id_local cada envio cria um registro novo", async () => {
     const rel = await novoRelatorio(c);
     const peca = { descricao: "Retentor", quantidade: 1, situacao: "necessaria" };
@@ -134,12 +145,17 @@ describe("ciclo", () => {
   it("mudar status e reabrir atualizam atualizado_em (o relatório sobe na lista)", async () => {
     const rel = await novoRelatorio(c);
     const antigo = "2020-01-01T00:00:00.000Z";
-    const atualizadoEm = async () => (await env.DB.prepare("SELECT atualizado_em FROM relatorios WHERE id = ?").bind(rel.id).first()).atualizado_em;
-    await env.DB.prepare("UPDATE relatorios SET status = 'enviado', atualizado_em = ? WHERE id = ?").bind(antigo, rel.id).run();
+    const linha = () => env.DB.prepare("SELECT atualizado_em, atualizado_por FROM relatorios WHERE id = ?").bind(rel.id).first();
+    const envelhecer = () => env.DB.prepare("UPDATE relatorios SET atualizado_em = ?, atualizado_por = ? WHERE id = ?").bind(antigo, c.tecnico, rel.id).run();
+    await env.DB.prepare("UPDATE relatorios SET status = 'enviado' WHERE id = ?").bind(rel.id).run();
+    await envelhecer();
     expect((await escritorio("POST", `/api/relatorios/${rel.id}/status`, { status: "recebido" })).status).toBe(200);
-    expect(await atualizadoEm()).not.toBe(antigo);
-    await env.DB.prepare("UPDATE relatorios SET atualizado_em = ? WHERE id = ?").bind(antigo, rel.id).run();
+    // Mudança do escritório: sobe na lista e não fica com o nome do último técnico.
+    expect(await linha()).toMatchObject({ atualizado_por: null });
+    expect((await linha()).atualizado_em).not.toBe(antigo);
+    await envelhecer();
     expect((await escritorio("POST", `/api/relatorios/${rel.id}/reabrir`)).status).toBe(200);
-    expect(await atualizadoEm()).not.toBe(antigo);
+    expect(await linha()).toMatchObject({ atualizado_por: null });
+    expect((await linha()).atualizado_em).not.toBe(antigo);
   });
 });

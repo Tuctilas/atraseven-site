@@ -2,7 +2,8 @@
  * rotas/ciclo.js | Ciclo do relatório:
  *   em_andamento ──[tablet: enviar]──► enviado ──► recebido ──► orcado
  *   o escritório pode reabrir (volta a em_andamento) a partir de qualquer
- *   status enviado.
+ *   status enviado. Mudança feita pelo escritório deixa atualizado_por nulo
+ *   (a coluna só aponta para técnicos).
  */
 import { json, lerJson, ErroHttp, agoraIso } from "../http.js";
 import { opcao, idDaRota } from "../validar.js";
@@ -52,7 +53,7 @@ export function registrar(add) {
     if (PROXIMO[r.status] !== novo) {
       throw new ErroHttp(409, "Mudança de status não permitida.", { codigo: "transicao_invalida", status_atual: r.status });
     }
-    const atualizado = await env.DB.prepare("UPDATE relatorios SET status = ?, atualizado_em = ? WHERE id = ? AND status = ?")
+    const atualizado = await env.DB.prepare("UPDATE relatorios SET status = ?, atualizado_em = ?, atualizado_por = NULL WHERE id = ? AND status = ?")
       .bind(novo, agoraIso(), id, r.status)
       .run();
     if (atualizado.meta.changes !== 1) {
@@ -70,7 +71,7 @@ export function registrar(add) {
     }
     const atualizado = await env.DB.prepare(
       `UPDATE relatorios SET status = 'em_andamento', enviado_por = NULL, enviado_em = NULL, visto_escritorio_em = NULL,
-         atualizado_em = ?
+         atualizado_em = ?, atualizado_por = NULL
        WHERE id = ? AND status = ?`
     ).bind(agoraIso(), id, r.status).run();
     if (atualizado.meta.changes !== 1) {
