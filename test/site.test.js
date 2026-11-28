@@ -62,6 +62,24 @@ describe("importação do content.json antigo", () => {
     await expect(versaoAtual(semEndereco)).rejects.toThrow(/SITE_R2DEV_ANTIGO/);
     expect(await contarVersoes()).toBe(0);
   });
+
+  it("com o endereço antigo errado, ou com erro ao ler o arquivo, também não grava nada", async () => {
+    await guardarAntigo(ANTIGO);
+    const enderecoErrado = Object.create(env, { SITE_R2DEV_ANTIGO: { value: "https://pub-outro.r2.dev" } });
+    await expect(versaoAtual(enderecoErrado)).rejects.toThrow(/SITE_R2DEV_ANTIGO/);
+    const falhaAoLer = Object.create(env, {
+      SITE: { value: { get: async () => ({ text: async () => { throw new Error("falha passageira do bucket"); } }) } },
+    });
+    await expect(versaoAtual(falhaAoLer)).rejects.toThrow("falha passageira do bucket");
+    expect(await contarVersoes()).toBe(0);
+  });
+
+  it("depois de apagar todas as versões, a reimportação ganha id novo (o ETag não se repete)", async () => {
+    const antes = (await chamar("GET", "/api/site/conteudo")).res.headers.get("ETag");
+    await env.DB.prepare("DELETE FROM site_versoes").run();
+    const depois = (await chamar("GET", "/api/site/conteudo")).res.headers.get("ETag");
+    expect(depois).not.toBe(antes);
+  });
 });
 
 describe("leitura pública", () => {

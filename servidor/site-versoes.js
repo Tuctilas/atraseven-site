@@ -5,7 +5,7 @@
  * podar as antigas e listar o histórico com o resumo de cada versão.
  */
 import { ErroHttp, agoraIso } from "./http.js";
-import { deConteudoAntigo, resumirMudancas } from "./site-conteudo.js";
+import { deConteudoAntigo, resumirMudancas, arquivosDoConteudo } from "./site-conteudo.js";
 
 export const VERSOES_GUARDADAS = 30;
 const SITE_ALTERADO = "O site foi alterado por outra pessoa enquanto você editava. Recarregue para ver a versão atual.";
@@ -25,27 +25,30 @@ const temFotos = (antigo) =>
  * Primeira leitura: traz o content.json que o Render gravava no bucket.
  * Erro ao LER o bucket sobe (500) sem gravar nada: a próxima leitura tenta
  * de novo. Gravar o padrão aqui faria o site perder as fotos, porque a
- * tabela deixaria de estar vazia. Pelo mesmo motivo, com fotos no arquivo e
- * sem a variável SITE_R2DEV_ANTIGO, nada é gravado (erro). Arquivo que não
- * existe ou não é JSON vira o contato padrão, sem fotos.
+ * tabela deixaria de estar vazia. Pelo mesmo motivo, se o arquivo tem fotos
+ * e nenhuma bate com o endereço antigo (SITE_R2DEV_ANTIGO faltando ou
+ * errado), nada é gravado (erro). Arquivo que não existe ou não é JSON vira
+ * o contato padrão, sem fotos.
  * INSERT … WHERE NOT EXISTS: leituras simultâneas gravam uma vez só.
  */
 async function importar(env) {
   const objeto = await env.SITE.get("content.json");
   let antigo = null;
   if (objeto) {
+    // Ler fica fora do try: erro do bucket sobe (500) sem gravar nada.
+    const texto = await objeto.text();
     try {
-      antigo = JSON.parse(await objeto.text());
+      antigo = JSON.parse(texto);
     } catch {
       console.error("[site] content.json antigo não é JSON válido: importando o contato padrão, sem fotos.");
     }
   }
-  // Sem o endereço antigo, toda foto ficaria de fora, e a primeira
-  // publicação apagaria do bucket as fotos sem uso. Melhor parar aqui.
-  if (temFotos(antigo) && !env.SITE_R2DEV_ANTIGO) {
-    throw new Error("SITE_R2DEV_ANTIGO não configurado: a importação perderia as fotos do site.");
-  }
   const conteudo = deConteudoAntigo(antigo, env.SITE_R2DEV_ANTIGO);
+  // Fotos no arquivo e nenhuma reconhecida: a importação perderia todas, e a
+  // primeira publicação apagaria do bucket as fotos sem uso. Melhor parar.
+  if (temFotos(antigo) && arquivosDoConteudo(conteudo).size === 0) {
+    throw new Error("Nenhuma foto do content.json bate com SITE_R2DEV_ANTIGO: a importação perderia as fotos do site.");
+  }
   await env.DB.prepare(
     "INSERT INTO site_versoes (conteudo, origem, salvo_por, salvo_em) SELECT ?, 'importacao', NULL, ? WHERE NOT EXISTS (SELECT 1 FROM site_versoes)"
   ).bind(JSON.stringify(conteudo), agoraIso()).run();

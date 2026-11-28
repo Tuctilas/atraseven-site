@@ -9,9 +9,11 @@ UPDATE usuarios_escritorio SET papel = 'admin';
 
 -- Conteúdo do site (contato e fotos; textos na Fase 3), uma linha por
 -- versão publicada. A atual é a de maior id; ficam as 30 mais recentes.
--- salvo_por é NULL na importação do content.json antigo.
+-- salvo_por é NULL na importação do content.json antigo. AUTOINCREMENT:
+-- o id nunca se repete, nem depois de apagar todas as versões (o site usa
+-- o id no ETag).
 CREATE TABLE site_versoes (
-  id        INTEGER PRIMARY KEY,
+  id        INTEGER PRIMARY KEY AUTOINCREMENT,
   conteudo  TEXT NOT NULL,
   origem    TEXT NOT NULL CHECK (origem IN ('importacao', 'edicao', 'restauracao')),
   salvo_por INTEGER REFERENCES usuarios_escritorio(id),
