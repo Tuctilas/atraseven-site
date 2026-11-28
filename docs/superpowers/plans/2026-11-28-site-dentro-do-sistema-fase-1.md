@@ -1203,6 +1203,7 @@ Esperado: PASSA (os testes usam um R2 local, nunca o bucket real).
 import { env } from "cloudflare:test";
 import { describe, it, expect, beforeEach } from "vitest";
 import { chamar, entrarEscritorio } from "./ajuda.js";
+import { versaoAtual } from "../servidor/site-versoes.js";
 
 const R2DEV = "https://pub-291853dd93d44e30af1ee553fb6378dd.r2.dev";
 const ANTIGO = {
@@ -1249,6 +1250,14 @@ describe("importação do content.json antigo", () => {
     await guardarAntigo(ANTIGO);
     await Promise.all(Array.from({ length: 5 }, () => chamar("GET", "/api/site/conteudo")));
     expect(await contarVersoes()).toBe(1);
+  });
+
+  it("com fotos no content.json e sem o endereço antigo configurado, não grava nada", async () => {
+    await guardarAntigo(ANTIGO);
+    // O mesmo ambiente dos testes, só que sem SITE_R2DEV_ANTIGO.
+    const semEndereco = Object.create(env, { SITE_R2DEV_ANTIGO: { value: "" } });
+    await expect(versaoAtual(semEndereco)).rejects.toThrow(/SITE_R2DEV_ANTIGO/);
+    expect(await contarVersoes()).toBe(0);
   });
 });
 
@@ -1393,13 +1402,18 @@ const daLinha = (linha) => (linha ? { ...linha, conteudo: JSON.parse(linha.conte
 
 const lerAtual = async (env) => daLinha(await env.DB.prepare(`${CONSULTA} ORDER BY v.id DESC LIMIT 1`).first());
 
+/** O content.json antigo traz alguma foto (apresentação ou serviços)? */
+const temFotos = (antigo) =>
+  [antigo?.presentation, ...Object.values(antigo?.services ?? {})].some((lista) => Array.isArray(lista) && lista.length > 0);
+
 /**
  * Primeira leitura: traz o content.json que o Render gravava no bucket.
  * Erro ao LER o bucket sobe (500) sem gravar nada: a próxima leitura tenta
  * de novo. Gravar o padrão aqui faria o site perder as fotos, porque a
- * tabela deixaria de estar vazia. Arquivo que não existe ou não é JSON
- * vira o contato padrão, sem fotos. INSERT … WHERE NOT EXISTS: leituras
- * simultâneas gravam uma vez só.
+ * tabela deixaria de estar vazia. Pelo mesmo motivo, com fotos no arquivo e
+ * sem a variável SITE_R2DEV_ANTIGO, nada é gravado (erro). Arquivo que não
+ * existe ou não é JSON vira o contato padrão, sem fotos.
+ * INSERT … WHERE NOT EXISTS: leituras simultâneas gravam uma vez só.
  */
 async function importar(env) {
   const objeto = await env.SITE.get("content.json");
@@ -1410,6 +1424,11 @@ async function importar(env) {
     } catch {
       console.error("[site] content.json antigo não é JSON válido: importando o contato padrão, sem fotos.");
     }
+  }
+  // Sem o endereço antigo, toda foto ficaria de fora, e a primeira
+  // publicação apagaria do bucket as fotos sem uso. Melhor parar aqui.
+  if (temFotos(antigo) && !env.SITE_R2DEV_ANTIGO) {
+    throw new Error("SITE_R2DEV_ANTIGO não configurado: a importação perderia as fotos do site.");
   }
   const conteudo = deConteudoAntigo(antigo, env.SITE_R2DEV_ANTIGO);
   await env.DB.prepare(
@@ -2992,7 +3011,7 @@ edição do site (contato e fotos) é a tela **Site** do sistema
 
 ```markdown
 | `servidor/rotas/usuarios.js` | A regra do último admin ativo fica dentro dos comandos (`UPDATE` e `DELETE` das sessões, no mesmo lote) | Dois admins que se rebaixam ao mesmo tempo não deixam o sistema sem admin, e trocar a senha sempre derruba as sessões antigas (os dois comandos valem juntos) |
-| `servidor/site-versoes.js` | A importação só grava o padrão se o `content.json` não existir; erro ao ler o bucket não grava nada | Gravar o padrão num erro passageiro faria o site perder as fotos (a tabela deixaria de estar vazia) |
+| `servidor/site-versoes.js` | A importação só grava o padrão se o `content.json` não existir; erro ao ler o bucket, ou fotos no arquivo sem a variável `SITE_R2DEV_ANTIGO`, não grava nada | Gravar o padrão num erro passageiro faria o site perder as fotos (a tabela deixaria de estar vazia, e a primeira publicação apagaria as fotos sem uso) |
 | `servidor/site-fotos.js` | A limpeza só apaga foto que nenhuma versão guardada usa e que foi enviada há mais de 24 h; sem versões, não apaga nada | Restaurar nunca aponta para foto apagada, e foto enviada e ainda não publicada não some |
 | `functions/fotos/[arquivo].js` | Fotos do site servidas fora da `/api` | A API responde com `noindex` e `no-store`; foto pública precisa de cache longo |
 ```
