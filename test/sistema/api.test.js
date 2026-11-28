@@ -62,6 +62,18 @@ describe("api", () => {
     expect(new ErroApi(429, { codigo: "muitas_tentativas" }).temporario).toBe(true);
   });
 
+  it("requisição pendurada é cancelada no tempo limite e vira erro temporário", async () => {
+    const pendurado = (url, init) =>
+      new Promise((_, rejeitar) => init.signal.addEventListener("abort", () => rejeitar(new DOMException("cancelado", "AbortError"))));
+    const api = criarApi({ fetch: pendurado, tempoLimiteMs: 20 });
+    const erro = await api.get("/api/relatorios").catch((e) => e);
+    expect(erro).toMatchObject({ status: 0, codigo: "rede", message: "O servidor demorou a responder. Tente de novo." });
+    expect(erro.temporario).toBe(true);
+    // O tempo da chamada vence o padrão (upload de foto tem mais tempo).
+    const devagar = vi.fn((url, init) => new Promise((ok) => setTimeout(() => ok(resposta(200, { ok: true })), 40)));
+    expect(await criarApi({ fetch: devagar, tempoLimiteMs: 20 }).chamar("GET", "/x", { tempoLimiteMs: 200 })).toEqual({ status: 200, dados: { ok: true } });
+  });
+
   it("401 sem_sessao avisa quem cuida da sessão", async () => {
     const aoPerderSessao = vi.fn();
     const api = criarApi({ fetch: async () => resposta(401, { erro: "Sessão expirada.", codigo: "sem_sessao" }), aoPerderSessao });

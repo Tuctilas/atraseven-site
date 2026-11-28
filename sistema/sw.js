@@ -33,7 +33,11 @@ self.addEventListener("fetch", (evento) => {
         return resposta;
       })
       .catch(() =>
-        caches.match(request, { ignoreSearch: true }).then((guardada) => guardada || caches.match("/sistema/"))
+        caches
+          .match(request, { ignoreSearch: true })
+          // A página do app serve de reserva só para navegação; um script ou
+          // estilo que falta continua faltando (HTML no lugar de JS quebraria).
+          .then((guardada) => guardada || (request.mode === "navigate" ? caches.match("/sistema/") : Response.error()))
       )
   );
 });

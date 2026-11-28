@@ -44,6 +44,7 @@ export function criarFila({
   const filas = new Map();
   const ouvintes = new Set();
   let pausa = null; // null | "sem_sessao" | "tecnico_invalido"
+  let tecnicoInvalido = null; // o técnico recusado, quando a pausa é "tecnico_invalido"
 
   // Recupera o que ficou gravado (app fechado com alterações pendentes).
   for (let i = 0; i < armazenamento.length; i++) {
@@ -136,6 +137,7 @@ export function criarFila({
       }, espera);
     } else if (erro.codigo === "sem_sessao" || erro.codigo === "tecnico_invalido") {
       pausa = erro.codigo;
+      tecnicoInvalido = erro.codigo === "tecnico_invalido" ? op.tecnicoId : null;
       emitir({ tipo: "pausa", motivo: erro.codigo, erro });
     } else if (erro.codigo === "nao_editavel") {
       const descartadas = f.ops.splice(0);
@@ -176,20 +178,23 @@ export function criarFila({
     /**
      * Enfileira uma alteração e já tenta enviar.
      * @param {number} relatorioId
-     * @param {{ metodo: string, caminho: string, corpo?: object, tecnicoId: number, idLocal?: string }} alteracao
+     * @param {{ metodo: string, caminho: string, corpo?: object, tecnicoId: number, idLocal?: string, meta?: object }} alteracao
      *   idLocal: só em POST de criação (vai também no corpo, como id_local)
+     *   meta: campos só para a tela (ex.: nome de quem alterou); não vão à API
      */
-    adicionar(relatorioId, { metodo, caminho, corpo, tecnicoId, idLocal }) {
+    adicionar(relatorioId, { metodo, caminho, corpo, tecnicoId, idLocal, meta }) {
       const f = fila(relatorioId);
       const ultima = f.ops[f.ops.length - 1];
       // Vários PATCH seguidos no mesmo campo (digitação) viram um só.
       if (metodo === "PATCH" && ultima && ultima !== f.emVoo && ultima.metodo === "PATCH" && ultima.caminho === caminho) {
         ultima.corpo = { ...ultima.corpo, ...corpo };
         ultima.tecnicoId = tecnicoId;
+        if (meta) ultima.meta = { ...ultima.meta, ...meta };
       } else {
         const op = { id: gerarId(), metodo, caminho, tecnicoId, criadaEm: new Date().toISOString() };
         if (corpo !== undefined) op.corpo = idLocal ? { ...corpo, id_local: idLocal } : corpo;
         if (idLocal) op.idLocal = idLocal;
+        if (meta) op.meta = meta;
         f.ops.push(op);
       }
       gravar(relatorioId);
@@ -211,6 +216,14 @@ export function criarFila({
       return "salvando";
     },
 
+    /**
+     * As alterações ainda não confirmadas do relatório, na ordem (cópias).
+     * A tela as reaplica sobre o que vem do servidor (aplicarAlteracao).
+     */
+    ops(relatorioId) {
+      return structuredClone(filas.get(relatorioId)?.ops ?? []);
+    },
+
     /** O id do servidor de um registro criado com id_local, se já confirmado. */
     idServidor(relatorioId, idLocal) {
       return filas.get(relatorioId)?.ids[idLocal];
@@ -221,16 +234,18 @@ export function criarFila({
 
     /**
      * Sai da pausa. Com tecnicoId (depois de "Quem é você?" por técnico
-     * inválido), as alterações pendentes passam a ir em nome dele.
+     * inválido), as alterações pendentes do técnico recusado passam a ir em
+     * nome do novo; as dos outros técnicos continuam com a autoria certa.
      */
     retomar({ tecnicoId } = {}) {
       if (pausa === "tecnico_invalido" && tecnicoId) {
         for (const [relatorioId, f] of filas) {
-          for (const op of f.ops) op.tecnicoId = tecnicoId;
+          for (const op of f.ops) if (op.tecnicoId === tecnicoInvalido) op.tecnicoId = tecnicoId;
           gravar(relatorioId);
         }
       }
       pausa = null;
+      tecnicoInvalido = null;
       return acordar();
     },
 

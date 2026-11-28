@@ -14,6 +14,11 @@ export function TelaNovo() {
   const [cliente, setCliente] = useState(null);
   const [equipamento, setEquipamento] = useState(null);
 
+  // Um id_local por equipamento escolhido, gerado uma vez: tocar em "Criar"
+  // de novo, ou voltar e avançar com o mesmo equipamento, não duplica o
+  // relatório se a primeira tentativa chegou ao servidor sem resposta.
+  const idLocal = useMemo(() => novoIdLocal(), [equipamento?.id]);
+
   const passo = !cliente ? 1 : !equipamento ? 2 : 3;
   const voltar = () => (passo === 3 ? setEquipamento(null) : passo === 2 ? setCliente(null) : irPara("#/"));
 
@@ -30,7 +35,7 @@ export function TelaNovo() {
     ${passo > 2 && html`<p class="escolhido">Equipamento: <b>${nomeEquipamento(equipamento)}</b></p>`}
     ${passo === 1 && html`<${PassoCliente} aoEscolher=${setCliente} />`}
     ${passo === 2 && html`<${PassoEquipamento} cliente=${cliente} aoEscolher=${setEquipamento} />`}
-    ${passo === 3 && html`<${PassoOs} equipamento=${equipamento} />`}
+    ${passo === 3 && html`<${PassoOs} equipamento=${equipamento} idLocal=${idLocal} />`}
   </div>`;
 }
 
@@ -163,9 +168,7 @@ function FormEquipamento({ cliente, aoCriar, aoCancelar }) {
   </form>`;
 }
 
-function PassoOs({ equipamento }) {
-  // Gerado uma vez: tocar em "Criar" de novo (rede caiu) não duplica o relatório.
-  const idLocal = useMemo(() => novoIdLocal(), []);
+function PassoOs({ equipamento, idLocal }) {
   const [os, setOs] = useState("");
   const [defeito, setDefeito] = useState("");
   const [repetidos, setRepetidos] = useState([]);

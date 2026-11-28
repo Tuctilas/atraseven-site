@@ -121,3 +121,33 @@ export function IndicadorSalvamento({ relatorioId }) {
   const texto = estado === "salvo" && fotosPendentes ? `Enviando ${fotosPendentes} foto(s)…` : TEXTO_SALVAMENTO[estado];
   return html`<span class=${`salvamento salvamento-${estado}`} role="status">${texto}</span>`;
 }
+
+/**
+ * Campo de texto que salva sozinho ao perder o foco, se o valor mudou.
+ * Vazio vira null. Se o valor vier de novo de fora (relatório recarregado),
+ * o campo mostra o valor novo.
+ *   rotulo: texto visível acima do campo (sem ele, use nome para leitores de tela)
+ */
+export function CampoAoSair({ rotulo, nome, valor, aoSalvar, longo = false, linhas = 4, max = 200, obrigatorio = false, desabilitado = false, dica }) {
+  const [texto, setTexto] = useState(valor ?? "");
+  const [erro, setErro] = useState(null);
+  useEffect(() => setTexto(valor ?? ""), [valor]);
+
+  function sair() {
+    const limpo = texto.trim();
+    if (limpo === (valor ?? "").trim()) return;
+    if (obrigatorio && !limpo) return setErro("Obrigatório.");
+    setErro(null);
+    aoSalvar(limpo || null);
+  }
+
+  const Tag = longo ? "textarea" : "input";
+  const campo = html`<${Tag} class="entrada" rows=${longo ? linhas : undefined} maxlength=${max} placeholder=${dica}
+    aria-label=${rotulo ? undefined : nome} value=${texto} disabled=${desabilitado}
+    onInput=${(e) => setTexto(e.currentTarget.value)} onBlur=${sair} />`;
+  return html`<label class="campo">
+    ${rotulo && html`<span class="campo-rotulo">${rotulo}</span>`}
+    ${campo}
+    ${erro && html`<span class="erro">${erro}</span>`}
+  </label>`;
+}

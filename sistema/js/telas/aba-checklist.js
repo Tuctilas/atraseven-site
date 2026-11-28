@@ -5,7 +5,8 @@
  */
 import { html, useState, useEffect } from "../preact.js";
 import { haQuanto, lerNumero, numeroBr, ROTULO_ESTADO } from "../formato.js";
-import { agruparPorSecao, aplicarItem, progresso, itemRespondido } from "../relatorio-local.js";
+import { agruparPorSecao, progresso, itemRespondido } from "../relatorio-local.js";
+import { CampoAoSair } from "../componentes.js";
 
 // A aba Enviar pede para rolar até um item que falta.
 let rolarPara = null;
@@ -13,7 +14,7 @@ export const pedirRolagem = (itemId) => {
   rolarPara = itemId;
 };
 
-export function AbaChecklist({ relatorio, editavel, salvar, alterar, tecnico }) {
+export function AbaChecklist({ relatorio, editavel, salvar, tecnico }) {
   useEffect(() => {
     if (rolarPara === null) return;
     document.getElementById(`item-${rolarPara}`)?.scrollIntoView({ block: "center" });
@@ -21,8 +22,12 @@ export function AbaChecklist({ relatorio, editavel, salvar, alterar, tecnico }) 
   }, []);
 
   function responder(item, valores) {
-    alterar((r) => aplicarItem(r, item.id, valores, tecnico.nome));
-    salvar({ metodo: "PATCH", caminho: `/api/relatorios/${relatorio.id}/itens/${item.id}`, corpo: valores });
+    salvar({
+      metodo: "PATCH",
+      caminho: `/api/relatorios/${relatorio.id}/itens/${item.id}`,
+      corpo: valores,
+      meta: { atualizado_por_nome: tecnico.nome, atualizado_em: new Date().toISOString() },
+    });
   }
 
   const { feitos, total } = progresso(relatorio.itens);
@@ -45,9 +50,10 @@ function Item({ item, editavel, responder }) {
     <p class="item-rotulo">${item.rotulo}</p>
     ${item.formato === "estado" && html`<${Estado} item=${item} editavel=${editavel} responder=${responder} />`}
     ${item.formato === "medida" && html`<${Medida} item=${item} editavel=${editavel} responder=${responder} />`}
-    ${item.formato === "texto" && html`<${TextoLivre} valor=${item.valor_texto} editavel=${editavel} aoSalvar=${(v) => responder({ valor_texto: v })} />`}
+    ${item.formato === "texto" &&
+    html`<${CampoAoSair} longo linhas=${2} max=${2000} nome=${item.rotulo} valor=${item.valor_texto} desabilitado=${!editavel} aoSalvar=${(v) => responder({ valor_texto: v })} />`}
     ${verObs
-      ? html`<${TextoLivre} valor=${item.observacao} rotulo="Observação" editavel=${editavel} aoSalvar=${(v) => responder({ observacao: v })} />`
+      ? html`<${CampoAoSair} longo linhas=${2} max=${2000} rotulo="Observação" valor=${item.observacao} desabilitado=${!editavel} aoSalvar=${(v) => responder({ observacao: v })} />`
       : editavel && html`<button type="button" class="botao-link" onClick=${() => setVerObs(true)}>+ Observação</button>`}
     ${item.atualizado_em && html`<p class="item-autor">${item.atualizado_por_nome ?? "—"} · ${haQuanto(item.atualizado_em)}</p>`}
   </div>`;
@@ -88,19 +94,4 @@ function Medida({ item, editavel, responder }) {
     ${item.referencia && html`<span class="referencia">Ref.: ${item.referencia}</span>`}
     ${erro && html`<p class="erro">${erro}</p>`}
   </div>`;
-}
-
-/** Área de texto que salva ao sair, se mudou. Vazio vira null. */
-function TextoLivre({ valor, rotulo, editavel, aoSalvar }) {
-  const [texto, setTexto] = useState(valor ?? "");
-  useEffect(() => setTexto(valor ?? ""), [valor]);
-  const sair = () => {
-    const limpo = texto.trim();
-    if (limpo !== (valor ?? "")) aoSalvar(limpo || null);
-  };
-  return html`<label class="campo">
-    ${rotulo && html`<span class="campo-rotulo">${rotulo}</span>`}
-    <textarea class="entrada" rows="2" maxlength="2000" value=${texto} disabled=${!editavel}
-      onInput=${(e) => setTexto(e.currentTarget.value)} onBlur=${sair}></textarea>
-  </label>`;
 }

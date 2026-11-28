@@ -4,7 +4,7 @@
  * (sessão perdida → Ativar; técnico inválido → Quem é você?).
  */
 import { html, render, useState, useEffect, useRef } from "./preact.js";
-import { api, eventos, fila, tecnico, avisar } from "./servicos.js";
+import { api, eventos, fila, filaFotos, tecnico, avisar } from "./servicos.js";
 import { useRota, irPara, Carregando, ErroCarga, Avisos } from "./componentes.js";
 import { TelaAtivar } from "./telas/ativar.js";
 import { TelaQuem } from "./telas/quem.js";
@@ -44,16 +44,21 @@ function App() {
     };
     eventos.addEventListener("sessao-perdida", perdeu);
     const sairTecnico = tecnico.assinar(setTec);
-    const sairFila = fila.assinar((e) => {
-      if (e.tipo === "pausa" && e.motivo === "tecnico_invalido") {
+    // Técnico desativado no meio do trabalho (em qualquer das duas filas):
+    // volta para "Quem é você?"; quem for escolhido assume o que ficou.
+    const tecnicoRecusado = (e) => {
+      if (e.tipo === "pausa" && e.motivo === "tecnico_invalido" && tecnico.obter()) {
         avisar("Este técnico não está mais ativo. Escolha quem você é para continuar salvando.", "erro");
         tecnico.limpar();
       }
-    });
+    };
+    const sairFila = fila.assinar(tecnicoRecusado);
+    const sairFotos = filaFotos.assinar(tecnicoRecusado);
     return () => {
       eventos.removeEventListener("sessao-perdida", perdeu);
       sairTecnico();
       sairFila();
+      sairFotos();
     };
   }, []);
 
@@ -68,6 +73,7 @@ function App() {
         teveSessao.current = true;
         setSessao(s);
         fila.retomar();
+        filaFotos.acordar();
         irPara("#/quem");
       }}
     />`;
@@ -86,6 +92,7 @@ function App() {
       aoEscolher=${(t) => {
         tecnico.definir(t);
         fila.retomar({ tecnicoId: t.id });
+        filaFotos.retomar({ tecnicoId: t.id });
         if (rota.nome === "quem") irPara("#/");
       }}
     />`;

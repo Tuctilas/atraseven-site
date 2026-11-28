@@ -296,6 +296,8 @@ Decisões que não devem ser desfeitas:
 | `scripts/copiar-vendor.mjs` | Preact e htm em `sistema/vendor/`, com o import de `preact` reescrito | Sem CDN e sem import map: a CSP de `/sistema` não aceita script inline |
 | `_headers` | `/sistema/*` desliga (`!`) a CSP e a Permissions-Policy do site e põe as próprias | O site bloqueia a câmera; sem o `!` o navegador aplicaria as duas CSPs juntas |
 | `sistema/sw.js` | Service worker só para `/sistema/`, rede primeiro | Versão nova chega sempre que há internet; a `/api` nunca vem do cache |
+| `sistema/js/relatorio-local.js` | Toda alteração do relatório passa por `aplicarAlteracao` (a mesma que vai para a fila), e ao abrir o relatório a fila é reaplicada sobre o que vem do servidor | Uma regra só para mostrar a alteração na hora e depois de recarregar; sem isso, o que ainda não subiu some da tela e o técnico lança de novo (duplica) |
+| `sistema/js/api.js` | Toda requisição tem tempo limite (30 s; foto, 2 min) | Uma requisição pendurada no Wi-Fi do galpão travaria a fila do relatório para sempre |
 
 ### App do tablet (`/sistema`)
 

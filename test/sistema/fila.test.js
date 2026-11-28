@@ -140,20 +140,35 @@ describe("fila de salvamento", () => {
     expect(fila.pendentes(1)).toBe(0);
   });
 
-  it("técnico inválido pausa tudo; retomar com outro técnico reenvia em nome dele", async () => {
+  it("técnico inválido pausa tudo; retomar passa só as alterações dele para o novo técnico", async () => {
     const { api, fila, eventos } = montar([new ErroApi(400, { codigo: "tecnico_invalido" })]);
     await fila.adicionar(1, patch("/api/relatorios/1", { observacoes: "a" }, 3));
     expect(fila.pausa).toBe("tecnico_invalido");
     expect(fila.estado(1)).toBe("pausado");
     expect(eventos).toContainEqual(expect.objectContaining({ tipo: "pausa", motivo: "tecnico_invalido" }));
     await fila.adicionar(2, patch("/api/relatorios/2", { observacoes: "b" }, 3));
+    await fila.adicionar(2, patch("/api/relatorios/2/itens/9", { valor_estado: "ok" }, 5));
     expect(api.chamadas).toHaveLength(1);
 
     await fila.retomar({ tecnicoId: 8 });
     expect(api.chamadas.slice(1).map((c) => [c.caminho, c.tecnico])).toEqual([
       ["/api/relatorios/1", 8],
       ["/api/relatorios/2", 8],
+      ["/api/relatorios/2/itens/9", 5],
     ]);
+  });
+
+  it("ops() devolve cópias das pendentes, com o meta da tela (que não vai à API)", async () => {
+    const { api, fila } = montar([new ErroApi(0)]);
+    await fila.adicionar(1, { ...patch("/api/relatorios/1/itens/4", { valor_estado: "ok" }), meta: { atualizado_por_nome: "Maria" } });
+    fila.adicionar(1, { ...patch("/api/relatorios/1/itens/4", { observacao: "x" }), meta: { atualizado_em: "t" } });
+    const ops = fila.ops(1);
+    expect(ops).toHaveLength(1);
+    expect(ops[0]).toMatchObject({ corpo: { valor_estado: "ok", observacao: "x" }, meta: { atualizado_por_nome: "Maria", atualizado_em: "t" } });
+    ops[0].corpo.valor_estado = "na";
+    expect(fila.ops(1)[0].corpo.valor_estado).toBe("ok");
+    expect(api.chamadas[0]).not.toHaveProperty("meta");
+    expect(fila.ops(99)).toEqual([]);
   });
 
   it("sessão perdida pausa sem trocar o técnico", async () => {

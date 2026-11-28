@@ -7,12 +7,12 @@ import { html, useState, useEffect, useMemo } from "../preact.js";
 import { filaFotos, avisar } from "../servicos.js";
 import { comprimir } from "../fotos.js";
 import { ROTULO_ETAPA } from "../formato.js";
-import { Escolhas } from "../componentes.js";
+import { Escolhas, CampoAoSair } from "../componentes.js";
 
 const MAX_FOTOS = 60;
 const ESTADO_PENDENTE = { pendente: "Na fila…", enviando: "Enviando…", falhou: "Não enviou", erro: "Recusada" };
 
-export function AbaFotos({ relatorio, editavel, salvar, alterar, tecnico }) {
+export function AbaFotos({ relatorio, editavel, salvar, tecnico }) {
   const [etapa, setEtapa] = useState("chegada");
   const [pendentes, setPendentes] = useState([]);
   const [preparando, setPreparando] = useState(0);
@@ -30,28 +30,27 @@ export function AbaFotos({ relatorio, editavel, salvar, alterar, tecnico }) {
     evento.currentTarget.value = "";
     const cabem = arquivos.slice(0, Math.max(0, MAX_FOTOS - total));
     if (cabem.length < arquivos.length) avisar(`Limite de ${MAX_FOTOS} fotos por relatório.`, "erro");
+    // Cada foto é comprimida e guardada no tablet antes da próxima; o envio
+    // corre por fora (adicionar não espera o upload).
     for (const arquivo of cabem) {
       setPreparando((n) => n + 1);
       try {
-        const blob = await comprimir(arquivo);
+        const blob = await comprimir(arquivo).catch(() => {
+          throw new Error("Não foi possível ler esta imagem.");
+        });
         await filaFotos.adicionar({ relatorioId: relatorio.id, blob, etapa, tecnicoId: tecnico.id });
-      } catch {
-        avisar("Não foi possível ler esta imagem.", "erro");
+      } catch (e) {
+        avisar(e.message.startsWith("Não foi possível") ? e.message : `Não foi possível guardar a foto no tablet: ${e.message}`, "erro");
       } finally {
         setPreparando((n) => n - 1);
       }
     }
   }
 
-  function mudarFoto(foto, valores) {
-    alterar((r) => ({ ...r, fotos: r.fotos.map((f) => (f.id === foto.id ? { ...f, ...valores } : f)) }));
-    salvar({ metodo: "PATCH", caminho: `/api/fotos/${foto.id}`, corpo: valores });
-  }
+  const mudarFoto = (foto, valores) => salvar({ metodo: "PATCH", caminho: `/api/fotos/${foto.id}`, corpo: valores });
 
   function removerFoto(foto) {
-    if (!confirm("Remover esta foto?")) return;
-    alterar((r) => ({ ...r, fotos: r.fotos.filter((f) => f.id !== foto.id) }));
-    salvar({ metodo: "DELETE", caminho: `/api/fotos/${foto.id}` });
+    if (confirm("Remover esta foto?")) salvar({ metodo: "DELETE", caminho: `/api/fotos/${foto.id}` });
   }
 
   return html`<section>
@@ -81,7 +80,7 @@ export function AbaFotos({ relatorio, editavel, salvar, alterar, tecnico }) {
             ? html`<select class="entrada" value=${f.etapa} aria-label="Etapa" onChange=${(e) => mudarFoto(f, { etapa: e.currentTarget.value })}>
                 ${Object.entries(ROTULO_ETAPA).map(([v, r]) => html`<option value=${v}>${r}</option>`)}
               </select>
-              <${Legenda} valor=${f.legenda} aoSalvar=${(legenda) => mudarFoto(f, { legenda })} />
+              <${CampoAoSair} nome="Legenda" dica="Legenda (opcional)" valor=${f.legenda} aoSalvar=${(legenda) => mudarFoto(f, { legenda })} />
               <button type="button" class="botao-link perigo" onClick=${() => removerFoto(f)}>Remover</button>`
             : html`<p class="foto-legenda">${ROTULO_ETAPA[f.etapa]}${f.legenda ? ` · ${f.legenda}` : ""}</p>`}
         </li>`
@@ -91,7 +90,8 @@ export function AbaFotos({ relatorio, editavel, salvar, alterar, tecnico }) {
 }
 
 function FotoPendente({ registro }) {
-  const url = useMemo(() => URL.createObjectURL(registro.blob), [registro.blob]);
+  // Cada listagem do IndexedDB devolve um Blob novo: a URL é feita uma vez por foto.
+  const url = useMemo(() => URL.createObjectURL(registro.blob), [registro.idLocal]);
   useEffect(() => () => URL.revokeObjectURL(url), [url]);
   const parado = registro.estado === "falhou" || registro.estado === "erro";
   return html`<li class=${`foto foto-pendente foto-${registro.estado}`}>
@@ -104,14 +104,4 @@ function FotoPendente({ registro }) {
       <button type="button" class="botao botao-pequeno" onClick=${() => confirm("Descartar esta foto?") && filaFotos.descartar(registro.idLocal)}>Descartar</button>
     </div>`}
   </li>`;
-}
-
-function Legenda({ valor, aoSalvar }) {
-  const [texto, setTexto] = useState(valor ?? "");
-  useEffect(() => setTexto(valor ?? ""), [valor]);
-  const sair = () => {
-    const limpo = texto.trim();
-    if (limpo !== (valor ?? "")) aoSalvar(limpo || null);
-  };
-  return html`<input class="entrada" placeholder="Legenda (opcional)" maxlength="200" value=${texto} onInput=${(e) => setTexto(e.currentTarget.value)} onBlur=${sair} />`;
 }

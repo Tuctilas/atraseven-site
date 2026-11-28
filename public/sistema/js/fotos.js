@@ -47,10 +47,13 @@ export function armazemIndexedDb(nome = "atra_fotos") {
           const pedido = fn(tx.objectStore("fotos"));
           tx.oncomplete = () => ok(pedido.result);
           tx.onerror = () => falha(tx.error);
+          // Ex.: armazenamento do tablet cheio. Sem isto a promessa nunca termina.
+          tx.onabort = () => falha(tx.error ?? new Error("Não foi possível guardar a foto no tablet."));
         })
     );
   return {
     listar: () => operar("readonly", (s) => s.getAll()),
+    obter: (idLocal) => operar("readonly", (s) => s.get(idLocal)),
     salvar: (registro) => operar("readwrite", (s) => s.put(registro)),
     remover: (idLocal) => operar("readwrite", (s) => s.delete(idLocal)),
   };
@@ -59,8 +62,10 @@ export function armazemIndexedDb(nome = "atra_fotos") {
 /** Armazém em memória (testes). */
 export function armazemMemoria() {
   const dados = new Map();
+  const copia = (r) => (r ? { ...r } : undefined);
   return {
-    listar: async () => [...dados.values()].map((r) => ({ ...r })),
+    listar: async () => [...dados.values()].map(copia),
+    obter: async (idLocal) => copia(dados.get(idLocal)),
     salvar: async (r) => void dados.set(r.idLocal, { ...r }),
     remover: async (idLocal) => void dados.delete(idLocal),
   };
@@ -69,34 +74,40 @@ export function armazemMemoria() {
 /**
  * @param {object} deps
  * @param {{ chamar: Function }} deps.api
- * @param {{ listar, salvar, remover }} deps.armazem
+ * @param {{ listar, obter, salvar, remover }} deps.armazem
  * @param {() => string} [deps.gerarId]
  */
 export function criarFilaFotos({ api, armazem, gerarId = () => crypto.randomUUID() }) {
   const ouvintes = new Set();
-  const enviando = new Set();
+  /** idLocal → promessa do envio em andamento (no máximo um por foto). */
+  const enviando = new Map();
+  let tecnicoInvalido = null;
 
   const emitir = (evento) => {
     for (const fn of ouvintes) fn(evento);
   };
 
-  async function registro(idLocal) {
-    return (await armazem.listar()).find((r) => r.idLocal === idLocal) ?? null;
+  /** Envia uma foto guardada. Se já está indo, devolve o mesmo envio. */
+  function enviar(idLocal) {
+    // A marca é posta antes de qualquer await: dois pedidos ao mesmo tempo
+    // (toque em "Tentar de novo" + volta da conexão) viram um envio só.
+    if (!enviando.has(idLocal)) {
+      // Erro do próprio armazém (ex.: tablet sem espaço): a foto fica como
+      // estava e o próximo acordar() tenta de novo.
+      const envio = enviarAgora(idLocal).catch(() => {}).finally(() => enviando.delete(idLocal));
+      enviando.set(idLocal, envio);
+    }
+    return enviando.get(idLocal);
   }
 
-  async function atualizar(r, mudancas) {
-    Object.assign(r, mudancas);
+  async function enviarAgora(idLocal) {
+    const r = await armazem.obter(idLocal);
+    if (!r) return;
+    r.estado = "enviando";
+    r.mensagem = null;
     await armazem.salvar(r);
     emitir({ tipo: "mudou", relatorioId: r.relatorioId });
-  }
-
-  async function enviar(idLocal) {
-    if (enviando.has(idLocal)) return;
-    const r = await registro(idLocal);
-    if (!r) return;
-    enviando.add(idLocal);
     try {
-      await atualizar(r, { estado: "enviando", mensagem: null });
       const form = new FormData();
       form.append("arquivo", new File([r.blob], `${r.idLocal}.jpg`, { type: "image/jpeg" }));
       form.append("etapa", r.etapa);
@@ -110,25 +121,38 @@ export function criarFilaFotos({ api, armazem, gerarId = () => crypto.randomUUID
       if (erro.codigo === "nao_editavel") {
         await armazem.remover(idLocal);
         emitir({ tipo: "nao_editavel", relatorioId: r.relatorioId, erro });
-      } else {
+      } else if (await armazem.obter(idLocal)) {
+        // (Se a foto foi descartada durante o envio, não volta a gravá-la.)
         // Rede, sessão ou técnico: dá para tentar de novo. Formato, tamanho
         // ou limite de 60: não adianta, o técnico descarta.
         const definitivo = !erro.temporario && !["sem_sessao", "tecnico_invalido"].includes(erro.codigo);
-        await atualizar(r, { estado: definitivo ? "erro" : "falhou", mensagem: erro.message });
+        await armazem.salvar({ ...r, estado: definitivo ? "erro" : "falhou", mensagem: erro.message });
+        if (erro.codigo === "tecnico_invalido") {
+          tecnicoInvalido = r.tecnicoId;
+          emitir({ tipo: "pausa", motivo: "tecnico_invalido", erro });
+        }
       }
     } finally {
-      enviando.delete(idLocal);
       emitir({ tipo: "mudou", relatorioId: r.relatorioId });
     }
   }
 
+  /** Reenvia tudo o que falhou por rede/sessão (voltou a conexão, app reaberto). */
+  async function acordar() {
+    const falhas = (await armazem.listar()).filter((r) => r.estado !== "erro");
+    await Promise.all(falhas.map((r) => enviar(r.idLocal)));
+  }
+
   return {
-    /** Guarda a foto (já comprimida) e tenta enviar. Devolve o id_local. */
+    /**
+     * Guarda a foto (já comprimida) e começa a enviar, sem esperar o envio:
+     * a próxima foto já pode ser guardada. Devolve o id_local.
+     */
     async adicionar({ relatorioId, blob, etapa, legenda = null, tecnicoId }) {
       const idLocal = gerarId();
       await armazem.salvar({ idLocal, relatorioId, blob, etapa, legenda, tecnicoId, estado: "pendente", mensagem: null, criadaEm: new Date().toISOString() });
       emitir({ tipo: "mudou", relatorioId });
-      await enviar(idLocal);
+      enviar(idLocal);
       return idLocal;
     },
 
@@ -139,23 +163,31 @@ export function criarFilaFotos({ api, armazem, gerarId = () => crypto.randomUUID
 
     tentarDeNovo: (idLocal) => enviar(idLocal),
 
-    /** Reenvia tudo o que falhou por rede/sessão (voltou a conexão, app reaberto). */
-    async acordar() {
-      const falhas = (await armazem.listar()).filter((r) => r.estado !== "erro");
-      await Promise.all(falhas.map((r) => enviar(r.idLocal)));
+    acordar,
+
+    /**
+     * Depois de "Quem é você?" por técnico inválido: as fotos do técnico
+     * recusado passam a ir em nome do novo, e tudo é reenviado.
+     */
+    async retomar({ tecnicoId } = {}) {
+      if (tecnicoInvalido !== null && tecnicoId) {
+        for (const r of await armazem.listar()) {
+          if (r.tecnicoId === tecnicoInvalido) await armazem.salvar({ ...r, tecnicoId });
+        }
+      }
+      tecnicoInvalido = null;
+      return acordar();
+    },
+
+    /** Espera os envios em andamento terminarem (testes). */
+    processar() {
+      return Promise.all([...enviando.values()]);
     },
 
     async descartar(idLocal) {
-      const r = await registro(idLocal);
+      const r = await armazem.obter(idLocal);
       await armazem.remover(idLocal);
       if (r) emitir({ tipo: "mudou", relatorioId: r.relatorioId });
-    },
-
-    /** Muda etapa/legenda de uma foto que ainda não subiu. */
-    async alterar(idLocal, { etapa, legenda }) {
-      const r = await registro(idLocal);
-      if (!r || enviando.has(idLocal)) return;
-      await atualizar(r, { ...(etapa !== undefined && { etapa }), ...(legenda !== undefined && { legenda }) });
     },
 
     assinar(fn) {

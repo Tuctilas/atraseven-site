@@ -1,7 +1,7 @@
 /**
  * telas/aba-pecas.js | Peças (trocadas ou necessárias) e horas trabalhadas.
- * Criar, editar e remover entram na fila. Um registro recém-criado ainda
- * sem id do servidor é referenciado pelo marcador {local:<id_local>}.
+ * Criar, editar e remover passam por salvar() (fila). Um registro recém-criado
+ * ainda sem id do servidor é referenciado pelo marcador {local:<id_local>}.
  */
 import { html, useState } from "../preact.js";
 import { api, fila, novoIdLocal } from "../servicos.js";
@@ -9,38 +9,35 @@ import { marcador } from "../fila.js";
 import { lerNumero, numeroBr, dataCurta, hojeBrasilia, ROTULO_SITUACAO } from "../formato.js";
 import { Escolhas, useCarga } from "../componentes.js";
 
-/** Caminho de um registro: id do servidor, ou marcador enquanto o POST não volta. */
-function refRegistro(relatorioId, x) {
-  return x.id ?? fila.idServidor(relatorioId, x.idLocal) ?? marcador(x.idLocal);
-}
-
 const mesmo = (a, b) => (a.id !== undefined && a.id === b.id) || (a.idLocal !== undefined && a.idLocal === b.idLocal);
+
+/**
+ * Caminho de um registro da lista: id do servidor, ou marcador enquanto o
+ * POST não volta. Procura o registro ATUAL na lista: o formulário pode ter
+ * sido aberto antes de o servidor confirmar a criação (e dar o id).
+ */
+function caminhoDe(base, relatorioId, lista, alvo) {
+  const x = lista.find((y) => mesmo(y, alvo)) ?? alvo;
+  return `${base}/${x.id ?? fila.idServidor(relatorioId, x.idLocal) ?? marcador(x.idLocal)}`;
+}
 
 export function AbaPecasHoras(props) {
   return html`<${Pecas} ...${props} /><${Horas} ...${props} />`;
 }
 
-function Pecas({ relatorio, editavel, salvar, alterar, tecnico }) {
+function Pecas({ relatorio, editavel, salvar, tecnico }) {
   const [editando, setEditando] = useState(null); // null | "nova" | peça
   const base = `/api/relatorios/${relatorio.id}/pecas`;
 
   function gravar(valores) {
-    if (editando === "nova") {
-      const idLocal = novoIdLocal();
-      alterar((r) => ({ ...r, pecas: [...r.pecas, { ...valores, idLocal, atualizado_por_nome: tecnico.nome }] }));
-      salvar({ metodo: "POST", caminho: base, corpo: valores, idLocal });
-    } else {
-      const alvo = editando;
-      alterar((r) => ({ ...r, pecas: r.pecas.map((p) => (mesmo(p, alvo) ? { ...p, ...valores, atualizado_por_nome: tecnico.nome } : p)) }));
-      salvar({ metodo: "PATCH", caminho: `${base}/${refRegistro(relatorio.id, alvo)}`, corpo: valores });
-    }
+    const meta = { atualizado_por_nome: tecnico.nome };
+    if (editando === "nova") salvar({ metodo: "POST", caminho: base, corpo: valores, idLocal: novoIdLocal(), meta });
+    else salvar({ metodo: "PATCH", caminho: caminhoDe(base, relatorio.id, relatorio.pecas, editando), corpo: valores, meta });
     setEditando(null);
   }
 
   function remover(peca) {
-    if (!confirm(`Remover "${peca.descricao}"?`)) return;
-    alterar((r) => ({ ...r, pecas: r.pecas.filter((p) => !mesmo(p, peca)) }));
-    salvar({ metodo: "DELETE", caminho: `${base}/${refRegistro(relatorio.id, peca)}` });
+    if (confirm(`Remover "${peca.descricao}"?`)) salvar({ metodo: "DELETE", caminho: caminhoDe(base, relatorio.id, relatorio.pecas, peca) });
   }
 
   return html`<section class="bloco">
@@ -90,30 +87,21 @@ function FormPeca({ inicial, aoSalvar, aoCancelar }) {
   </form>`;
 }
 
-function Horas({ relatorio, editavel, salvar, alterar, tecnico }) {
+function Horas({ relatorio, editavel, salvar, tecnico }) {
   const [editando, setEditando] = useState(null);
   const tecnicos = useCarga(() => api.get("/api/tecnicos"), []);
   const base = `/api/relatorios/${relatorio.id}/horas`;
   const nomeDe = (id) => tecnicos.dados?.find((t) => t.id === id)?.nome ?? "";
 
   function gravar(valores) {
-    const extra = { tecnico_nome: nomeDe(valores.tecnico_id) };
-    if (editando === "nova") {
-      const idLocal = novoIdLocal();
-      alterar((r) => ({ ...r, horas: [...r.horas, { ...valores, ...extra, idLocal }] }));
-      salvar({ metodo: "POST", caminho: base, corpo: valores, idLocal });
-    } else {
-      const alvo = editando;
-      alterar((r) => ({ ...r, horas: r.horas.map((h) => (mesmo(h, alvo) ? { ...h, ...valores, ...extra } : h)) }));
-      salvar({ metodo: "PATCH", caminho: `${base}/${refRegistro(relatorio.id, alvo)}`, corpo: valores });
-    }
+    const meta = { tecnico_nome: nomeDe(valores.tecnico_id) };
+    if (editando === "nova") salvar({ metodo: "POST", caminho: base, corpo: valores, idLocal: novoIdLocal(), meta });
+    else salvar({ metodo: "PATCH", caminho: caminhoDe(base, relatorio.id, relatorio.horas, editando), corpo: valores, meta });
     setEditando(null);
   }
 
   function remover(hora) {
-    if (!confirm("Remover este lançamento de horas?")) return;
-    alterar((r) => ({ ...r, horas: r.horas.filter((h) => !mesmo(h, hora)) }));
-    salvar({ metodo: "DELETE", caminho: `${base}/${refRegistro(relatorio.id, hora)}` });
+    if (confirm("Remover este lançamento de horas?")) salvar({ metodo: "DELETE", caminho: caminhoDe(base, relatorio.id, relatorio.horas, hora) });
   }
 
   const total = relatorio.horas.reduce((s, h) => s + h.horas, 0);

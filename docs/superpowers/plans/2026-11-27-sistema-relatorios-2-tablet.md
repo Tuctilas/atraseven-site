@@ -3887,6 +3887,18 @@ git add README.md public/
 git commit -m "Documenta o app do tablet e publica /sistema em public/"
 ```
 
+## Correções depois da revisão final
+
+A revisão final do branch (depois da Task 11) achou cinco problemas reais, corrigidos num commit próprio. O código das tasks acima é o de antes dessas correções; o do repositório é o corrigido.
+
+1. Editar peça ou hora com o formulário aberto antes de o servidor confirmar a criação perdia a edição: o caminho agora sai do registro atual da lista (`caminhoDe` em `aba-pecas.js`).
+2. Dois envios simultâneos da mesma foto (ex.: "Tentar de novo" + volta da conexão) duplicavam o POST e podiam regravar a foto: a marca de envio é síncrona e uma foto descartada durante o envio não volta (`fotos.js`).
+3. Foto recusada por técnico desativado travava: a fila de fotos emite `pausa` e `retomar({ tecnicoId })` reenvia em nome do novo técnico; a fila de alterações passa só as alterações do técnico recusado (não as de todos).
+4. Recarregar o relatório apagava da tela o que ainda estava na fila: `aplicarAlteracao` (em `relatorio-local.js`, testada) aplica cada alteração na hora e reaplica a fila (`fila.ops()`) sobre o GET. As abas não mexem mais no estado por conta própria; só chamam `salvar()`.
+5. Sem tempo limite, uma requisição pendurada travava a fila: `criarApi` cancela em 30 s (foto, 2 min). O envio de foto não segura mais a próxima: `filaFotos.adicionar` guarda e devolve; `processar()` espera os envios.
+
+Menores, no mesmo commit: o `id_local` do novo relatório sobrevive a Voltar/Avançar com o mesmo equipamento; um campo único `CampoAoSair` substitui três cópias; o service worker só devolve a página de reserva para navegação; `tx.onabort` no IndexedDB; o "Carregando…" do HTML é limpo antes do primeiro render.
+
 ## Próximo passo
 
 Plano 3 — app do escritório (login, lista e filtros, ver relatório, status e reabrir, impressão/PDF, cadastros, autorização de tablets), E2E com Playwright, criação do D1/R2 reais e merge na `main`. Antes de liberar o tablet para a equipe, o teste manual num Android real (spec 10): câmera, "Adicionar à tela inicial" e tamanho dos alvos de toque.

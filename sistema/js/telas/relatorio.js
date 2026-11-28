@@ -1,14 +1,15 @@
 /**
  * telas/relatorio.js | O relatório aberto no tablet: cabeçalho com o
  * indicador de salvamento, abas e a ligação com as filas. Cada alteração
- * aparece na hora (otimista) e vai para a fila; a fila avisa quando o
- * servidor confirma, descarta ou recusa (relatório já enviado).
+ * passa por salvar(): aparece na hora (aplicarAlteracao) e vai para a fila;
+ * a fila avisa quando o servidor confirma, descarta ou recusa (relatório já
+ * enviado). Ao carregar, o que ainda está na fila é reaplicado por cima.
  */
 import { html, useState, useEffect, useRef } from "../preact.js";
 import { api, fila, filaFotos, avisar } from "../servicos.js";
 import { dataHora, ROTULO_STATUS } from "../formato.js";
 import { caminhoRelatorio } from "../rotas.js";
-import { faltandoLocal } from "../relatorio-local.js";
+import { faltandoLocal, aplicarAlteracao } from "../relatorio-local.js";
 import { Cabecalho, Carregando, ErroCarga, IndicadorSalvamento } from "../componentes.js";
 import { AbaIdentificacao } from "./aba-identificacao.js";
 import { AbaChecklist } from "./aba-checklist.js";
@@ -24,17 +25,34 @@ const ABAS = [
   ["enviar", "Enviar"],
 ];
 
-/** Troca o registro criado com id_local pelo que o servidor devolveu. */
-const confirmarNaLista = (lista, idLocal, dados) => lista.map((x) => (x.idLocal === idLocal ? { ...dados, idLocal } : x));
+/**
+ * Troca o registro criado com id_local pelo que o servidor devolveu (e tira
+ * uma cópia repetida, caso o servidor já o tivesse mandado num recarregamento).
+ */
+function confirmarNaLista(lista, idLocal, dados) {
+  if (!lista.some((x) => x.idLocal === idLocal)) return lista;
+  return lista.filter((x) => x.idLocal === idLocal || x.id !== dados.id).map((x) => (x.idLocal === idLocal ? { ...dados, idLocal } : x));
+}
 
 export function TelaRelatorio({ id, aba, tecnico }) {
   const [relatorio, setRelatorio] = useState(null);
   const [erro, setErro] = useState(null);
-  const recarregarDepois = useRef(false);
+  // Quantas confirmações da fila já chegaram: se alguma chegar durante um
+  // GET, a resposta pode ser de antes dela, e o GET é refeito.
+  const confirmados = useRef(0);
 
+  const idDoServidor = (idLocal) => fila.idServidor(id, idLocal);
+
+  /**
+   * Busca no servidor e reaplica por cima o que ainda está na fila: o que o
+   * técnico fez e ainda não subiu continua aparecendo.
+   */
   async function carregar() {
+    const antes = confirmados.current;
     try {
-      setRelatorio(await api.get(`/api/relatorios/${id}`));
+      const servidor = await api.get(`/api/relatorios/${id}`);
+      if (confirmados.current !== antes) return carregar();
+      setRelatorio(fila.ops(id).reduce((r, op) => aplicarAlteracao(r, op, idDoServidor), servidor));
       setErro(null);
     } catch (e) {
       setErro(e);
@@ -42,41 +60,38 @@ export function TelaRelatorio({ id, aba, tecnico }) {
   }
 
   useEffect(() => {
-    // Alterações de antes (app fechado sem rede) ainda subindo: o que vem do
-    // servidor agora está atrasado; recarrega quando a fila esvaziar.
-    if (fila.pendentes(id) > 0) recarregarDepois.current = true;
     carregar();
 
     const sairFila = fila.assinar((e) => {
       if (e.relatorioId !== id) return;
-      if (e.tipo === "confirmado" && e.op.idLocal && e.dados) {
-        setRelatorio((r) => r && { ...r, pecas: confirmarNaLista(r.pecas, e.op.idLocal, e.dados), horas: confirmarNaLista(r.horas, e.op.idLocal, e.dados) });
+      if (e.tipo === "confirmado") {
+        confirmados.current++;
+        if (e.op.idLocal && e.dados) {
+          setRelatorio((r) => r && { ...r, pecas: confirmarNaLista(r.pecas, e.op.idLocal, e.dados), horas: confirmarNaLista(r.horas, e.op.idLocal, e.dados) });
+        }
       } else if (e.tipo === "nao_editavel") {
         avisar(`${e.erro.message} ${e.descartadas.length} alteração(ões) não foram salvas.`, "erro");
         carregar();
       } else if (e.tipo === "descartado") {
+        // Volta ao que está no servidor, mais o que ainda está na fila.
         avisar(`Não foi possível salvar: ${e.erro.message}`, "erro");
-        recarregarDepois.current = true;
-      }
-      // Depois de um descarte, volta ao que está no servidor quando a fila esvaziar.
-      if (recarregarDepois.current && fila.pendentes(id) === 0) {
-        recarregarDepois.current = false;
         carregar();
       }
     });
 
     const sairFotos = filaFotos.assinar((e) => {
       if (e.relatorioId !== id) return;
-      if (e.tipo === "enviada") setRelatorio((r) => r && { ...r, fotos: [...r.fotos, e.foto] });
+      if (e.tipo === "enviada") {
+        setRelatorio((r) => r && (r.fotos.some((f) => f.id === e.foto.id) ? r : { ...r, fotos: [...r.fotos, e.foto] }));
+      }
       if (e.tipo === "nao_editavel") {
         avisar(e.erro.message, "erro");
         carregar();
       }
     });
 
-    // Outro tablet pode ter mexido: ao voltar para o app, busca de novo
-    // (só sem alterações pendentes, para não apagar o que ainda não subiu).
-    const aoVoltar = () => document.visibilityState === "visible" && fila.pendentes(id) === 0 && carregar();
+    // Outro tablet pode ter mexido: ao voltar para o app, busca de novo.
+    const aoVoltar = () => document.visibilityState === "visible" && carregar();
     document.addEventListener("visibilitychange", aoVoltar);
 
     return () => {
@@ -90,9 +105,16 @@ export function TelaRelatorio({ id, aba, tecnico }) {
   if (!relatorio) return html`<div class="tela"><${Cabecalho} titulo="Relatório" voltar="#/" /><${Carregando} /></div>`;
 
   const editavel = relatorio.status === "em_andamento";
-  /** Enfileira uma alteração deste relatório em nome do técnico atual. */
-  const salvar = (alteracao) => fila.adicionar(id, { ...alteracao, tecnicoId: tecnico.id });
-  const props = { relatorio, editavel, salvar, alterar: setRelatorio, tecnico, recarregar: carregar };
+  /**
+   * Toda alteração das abas passa por aqui: aparece na hora e entra na fila
+   * em nome do técnico atual. { metodo, caminho, corpo?, idLocal?, meta? }
+   */
+  const salvar = (alteracao) => {
+    const comTecnico = { ...alteracao, tecnicoId: tecnico.id };
+    setRelatorio((r) => aplicarAlteracao(r, comTecnico, idDoServidor));
+    fila.adicionar(id, comTecnico);
+  };
+  const props = { relatorio, editavel, salvar, tecnico, recarregar: carregar };
   const faltam = faltandoLocal(relatorio).length;
 
   return html`<div class="tela tela-relatorio">
