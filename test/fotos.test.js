@@ -90,10 +90,38 @@ describe("download, legenda e exclusão", () => {
     const { res, status } = await chamar("GET", dados.url, { cookie: c.escritorio.cookie });
     expect(status).toBe(200);
     expect(res.headers.get("Content-Type")).toBe("image/jpeg");
-    expect(res.headers.get("Cache-Control")).toBe("private, max-age=86400");
+    expect(res.headers.get("Cache-Control")).toBe("private, no-cache");
     expect(new Uint8Array(await res.arrayBuffer())).toEqual(JPEG);
     expect((await chamar("GET", dados.url)).status).toBe(401);
     expect((await chamar("GET", "/api/fotos/999", { cookie: c.tablet })).status).toBe(404);
+  });
+
+  it("escritório: a foto sai com ETag e o navegador confere a cada uso (304 sem corpo)", async () => {
+    const { dados } = await enviar(JPEG, "image/jpeg");
+    const cookie = c.escritorio.cookie;
+    const primeira = await chamar("GET", dados.url, { cookie });
+    const etag = primeira.res.headers.get("ETag");
+    const { r2_chave } = await env.DB.prepare("SELECT r2_chave FROM fotos WHERE id = ?").bind(dados.id).first();
+    expect(etag).toBe((await env.FOTOS.head(r2_chave)).httpEtag);
+
+    const deNovo = await chamar("GET", dados.url, { cookie, cabecalhos: { "If-None-Match": etag } });
+    expect(deNovo.status).toBe(304);
+    expect((await deNovo.res.arrayBuffer()).byteLength).toBe(0);
+    expect(deNovo.res.headers.get("ETag")).toBe(etag);
+    expect(deNovo.res.headers.get("Cache-Control")).toBe("private, no-cache");
+    // A Cloudflare pode enfraquecer o ETag (W/) ao comprimir: também confere.
+    expect((await chamar("GET", dados.url, { cookie, cabecalhos: { "If-None-Match": `W/${etag}` } })).status).toBe(304);
+
+    // Depois de Sair, a mesma pergunta recebe 401: a foto guardada não aparece.
+    await chamar("POST", "/api/escritorio/logout", { cookie });
+    expect((await chamar("GET", dados.url, { cookie, cabecalhos: { "If-None-Match": etag } })).status).toBe(401);
+  });
+
+  it("tablet: a foto continua guardada por um dia (aparelho da empresa, às vezes sem rede)", async () => {
+    const { dados } = await enviar(JPEG, "image/jpeg");
+    const { res } = await chamar("GET", dados.url, { cookie: c.tablet });
+    expect(res.headers.get("Cache-Control")).toBe("private, max-age=86400");
+    expect(res.headers.get("ETag")).toMatch(/^".+"$/);
   });
 
   it("edita legenda e etapa; remove do banco e do R2", async () => {

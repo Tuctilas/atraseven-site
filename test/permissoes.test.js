@@ -14,6 +14,7 @@ const ET = ["admin", "equipe", "tablet"];
 
 const ROTAS = [
   ["POST", "/api/escritorio/logout", E],
+  ["POST", "/api/escritorio/sair-de-todos", E],
   ["GET", "/api/sessao", ET],
   ["POST", "/api/tablets/codigo", A],
   ["GET", "/api/tablets", A],

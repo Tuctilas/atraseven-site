@@ -23,6 +23,8 @@
 .e-menu-atual { background: var(--primaria-suave); color: var(--primaria-escura); }
 .e-menu-rodape { margin-top: auto; display: flex; flex-direction: column; gap: 4px; padding: 12px; color: var(--texto-2); }
 .e-menu-rodape .botao-link { min-height: 32px; text-align: left; }
+/* Ação menos usada que "Sair": texto menor, pode quebrar em duas linhas. */
+.e-menu-rodape .e-sair-todos { font-size: 15px; line-height: 1.2; }
 
 /* ── Páginas ──────────────────────────────────────────────── */
 /* A página acompanha a largura da tela (até 1600 px, centralizada), e
@@ -162,7 +164,7 @@
   .e-menu { position: static; height: auto; flex-direction: row; flex-wrap: wrap; align-items: center; }
   .e-marca { display: none; }
   /* Usuário e "Sair" continuam acessíveis: vão para o fim da barra. */
-  .e-menu-rodape { margin: 0 0 0 auto; flex-direction: row; align-items: center; gap: 12px; padding: 4px 8px; }
+  .e-menu-rodape { margin: 0 0 0 auto; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 12px; padding: 4px 8px; }
   .e-conteudo { padding: 16px; }
   .e-colunas { grid-template-columns: 1fr; }
   .e-filtro-busca { grid-column: auto; }

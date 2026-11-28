@@ -1,17 +1,31 @@
 /**
- * rotas/sessao.js | Login e logout do escritório e consulta da sessão.
+ * rotas/sessao.js | Login e logout do escritório, "Sair de todos os
+ * computadores" e consulta da sessão.
  */
 import { json, lerJson, ErroHttp, ipDe } from "../http.js";
 import { texto } from "../validar.js";
 import { conferirSenha, derivar } from "../cripto.js";
-import { criarSessao, cookieSessao, encerrarSessao, COOKIE_APAGAR } from "../sessao.js";
-import { registrarTentativa, desfazerTentativa, limparTentativas } from "../limites.js";
+import { criarSessao, cookieSessao, encerrarSessao, encerrarSessoesDoUsuario, COOKIE_APAGAR, COOKIE_ANTIGO_APAGAR } from "../sessao.js";
+import { registrarTentativa, desfazerTentativa, limparTentativas, limparVencidos } from "../limites.js";
 
 const QUINZE_MIN = 15 * 60 * 1000;
 const MAX_FALHAS = 5;
 // Com e-mail inexistente o PBKDF2 roda do mesmo jeito, com este salt
 // descartável, para o tempo de resposta não revelar quais e-mails existem.
 const SALT_DESCARTAVEL = "0".repeat(32);
+const muitasTentativas = () => new ErroHttp(429, "Muitas tentativas. Aguarde 15 minutos e tente de novo.", { codigo: "muitas_tentativas" });
+
+/**
+ * Resposta de "Sair" e de "Sair de todos": apaga o cookie com o nome novo e com
+ * o antigo, e o Clear-Site-Data faz o navegador esquecer as fotos de relatório
+ * guardadas.
+ */
+function respostaDeSaida() {
+  const resposta = json({ ok: true }, 200, { "Clear-Site-Data": '"cache"' });
+  resposta.headers.append("Set-Cookie", COOKIE_APAGAR);
+  resposta.headers.append("Set-Cookie", COOKIE_ANTIGO_APAGAR);
+  return resposta;
+}
 
 export function registrar(add) {
   add("POST", "/api/escritorio/login", "publico", async ({ request, env }) => {
@@ -22,12 +36,12 @@ export function registrar(add) {
     const chaveEmail = `login-email:${email}`;
 
     // Conta a tentativa antes de verificar: chutes simultâneos não passam
-    // pelo limite juntos. Acima do máximo, nem a senha é conferida.
-    const nIp = await registrarTentativa(env, chaveIp, QUINZE_MIN);
-    const nEmail = await registrarTentativa(env, chaveEmail, QUINZE_MIN);
-    if (nIp > MAX_FALHAS || nEmail > MAX_FALHAS) {
-      throw new ErroHttp(429, "Muitas tentativas. Aguarde 15 minutos e tente de novo.", { codigo: "muitas_tentativas" });
-    }
+    // pelo limite juntos. Acima do máximo, nem a senha é conferida. O IP vem
+    // primeiro: IP bloqueado não grava o e-mail (uma inundação com e-mails
+    // inventados não enche o banco).
+    if ((await registrarTentativa(env, chaveIp, QUINZE_MIN, MAX_FALHAS)) > MAX_FALHAS) throw muitasTentativas();
+    if ((await registrarTentativa(env, chaveEmail, QUINZE_MIN, MAX_FALHAS)) > MAX_FALHAS) throw muitasTentativas();
+    await limparVencidos(env);
 
     const usuario = await env.DB.prepare(
       "SELECT id, nome, senha_hash, senha_salt, papel FROM usuarios_escritorio WHERE email = ? AND ativo = 1"
@@ -52,7 +66,13 @@ export function registrar(add) {
 
   add("POST", "/api/escritorio/logout", ["escritorio"], async ({ env, sessao }) => {
     await encerrarSessao(env, sessao.id);
-    return json({ ok: true }, 200, { "Set-Cookie": COOKIE_APAGAR });
+    return respostaDeSaida();
+  });
+
+  // Para quem esqueceu a sessão aberta em outro computador (ou desconfia de um cookie copiado).
+  add("POST", "/api/escritorio/sair-de-todos", ["escritorio"], async ({ env, sessao }) => {
+    await encerrarSessoesDoUsuario(env, sessao.refId);
+    return respostaDeSaida();
   });
 
   // papel diz qual app abrir (escritório ou tablet); admin, quais seções do escritório.

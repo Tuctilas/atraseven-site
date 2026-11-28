@@ -3,11 +3,12 @@
  * conferido pelos primeiros bytes (nada de SVG, que executa script), a
  * chave é gerada pelo servidor e o download só sai pela API autenticada.
  */
-import { json, ErroHttp, lerJson, agoraIso } from "../http.js";
+import { json, ErroHttp, lerJson, agoraIso, etagConfere } from "../http.js";
 import { texto, opcao, idDaRota, erroCampo, exigirAlgo, presente, idLocal } from "../validar.js";
 import { stmtAtualizar, primeiroOu404, jaGravado } from "../db.js";
 import { tipoPelosBytes } from "../imagem.js";
-import { relatorioEditavel, tocar, CONSULTA_FOTOS, urlFoto } from "../relatorio-base.js";
+import { exigirPermissao } from "../permissoes-tablet.js";
+import { relatorioEditavel, tocar, reenvioSemHistorico, CONSULTA_FOTOS, urlFoto } from "../relatorio-base.js";
 
 const EXTENSAO = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" };
 const ETAPAS = ["chegada", "desmontagem", "dano", "montagem", "outro"];
@@ -40,7 +41,7 @@ export function registrar(add) {
     }
     const chaveLocal = idLocal({ id_local: form.get("id_local") });
     const repetida = await jaGravado(env, "fotos", chaveLocal, id);
-    if (repetida) return json(await fotoParaResposta(env, repetida));
+    if (repetida) return json((await reenvioSemHistorico(env, ctx.sessao, id, repetida)) ?? (await fotoParaResposta(env, repetida)));
 
     await relatorioEditavel(env, id);
     const arquivo = form.get("arquivo");
@@ -85,17 +86,26 @@ export function registrar(add) {
     return json(await fotoParaResposta(env, nova.id), 201);
   });
 
-  add("GET", "/api/fotos/:id", ["escritorio", "tablet"], async ({ env, params }) => {
-    const foto = await fotoOu404(env, idDaRota(params.id));
+  add("GET", "/api/fotos/:id", ["escritorio", "tablet"], async ({ request, env, params, sessao }) => {
+    const foto = await primeiroOu404(
+      env,
+      "SELECT f.r2_chave, f.mime, r.status FROM fotos f JOIN relatorios r ON r.id = f.relatorio_id WHERE f.id = ?",
+      [idDaRota(params.id)],
+      "Foto não encontrada."
+    );
+    // Os ids das fotos são sequenciais: a permissão vale como no próprio relatório.
+    if (foto.status !== "em_andamento") exigirPermissao(sessao, "ver_historico");
     const objeto = await env.FOTOS.get(foto.r2_chave);
     if (!objeto) throw new ErroHttp(404, "Foto não encontrada.");
-    return new Response(objeto.body, {
-      headers: {
-        "Content-Type": foto.mime,
-        "Content-Disposition": "inline",
-        "Cache-Control": "private, max-age=86400",
-      },
-    });
+    const cabecalhos = {
+      ETag: objeto.httpEtag,
+      // Escritório (PC, às vezes compartilhado): o navegador guarda a foto, mas
+      // pergunta ao servidor a cada uso; depois de Sair, recebe 401. Tablet:
+      // aparelho da empresa, às vezes sem rede, guarda por um dia.
+      "Cache-Control": sessao.tipo === "tablet" ? "private, max-age=86400" : "private, no-cache",
+    };
+    if (etagConfere(request, objeto.httpEtag)) return new Response(null, { status: 304, headers: cabecalhos });
+    return new Response(objeto.body, { headers: { ...cabecalhos, "Content-Type": foto.mime, "Content-Disposition": "inline" } });
   });
 
   add("PATCH", "/api/fotos/:id", ["tablet"], async (ctx) => {

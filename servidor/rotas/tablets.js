@@ -8,7 +8,7 @@ import { texto, idDaRota } from "../validar.js";
 import { PERMISSOES_TABLET, permissoesDaLinha, alteracoesDePermissao } from "../permissoes-tablet.js";
 import { gerarCodigo6, sha256Hex } from "../cripto.js";
 import { criarSessao, cookieSessao } from "../sessao.js";
-import { registrarTentativa } from "../limites.js";
+import { registrarTentativa, limparVencidos } from "../limites.js";
 import { primeiroOu404, stmtAtualizar } from "../db.js";
 
 const DEZ_MIN = 10 * 60 * 1000;
@@ -34,10 +34,11 @@ export function registrar(add) {
     // certo); 3) só então procura o código. Assim, chutes simultâneos não
     // passam pelo limite juntos, e com 5 tentativas o código deixa de valer.
     const chave = `ativar-ip:${ipDe(request)}`;
-    const nIp = await registrarTentativa(env, chave, UMA_HORA);
+    const nIp = await registrarTentativa(env, chave, UMA_HORA, MAX_TENTATIVAS_IP);
     if (nIp > MAX_TENTATIVAS_IP) {
       throw new ErroHttp(429, "Muitas tentativas. Aguarde uma hora e tente de novo.", { codigo: "muitas_tentativas" });
     }
+    await limparVencidos(env);
 
     const dados = await lerJson(request);
     const codigo = typeof dados.codigo === "string" ? dados.codigo.trim() : "";

@@ -37,6 +37,11 @@ bucket_name = "atrasevenfotos"
 # Endereço r2.dev antigo das fotos. Só a importação do content.json usa,
 # para trocar esses endereços por /fotos/<arquivo>. Não é segredo.
 SITE_R2DEV_ANTIGO = "https://pub-291853dd93d44e30af1ee553fb6378dd.r2.dev"
+# A API de produção só atende neste endereço (lista separada por vírgula).
+# Cada deploy do Pages continua no ar em <hash>.atraseven-site.pages.dev:
+# sem esta trava, um deploy antigo, com regras já corrigidas, usaria o banco
+# real. O preview não leva a variável e continua atendendo em qualquer endereço.
+HOSTS_DA_API = "www.atraseven.com.br"
 
 # Previews (todo branch que não é a main): banco e bucket próprios, para
 # testar sem gravar na produção. Bindings não são herdados: repita os dois.

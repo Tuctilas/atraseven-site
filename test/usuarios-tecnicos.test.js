@@ -5,11 +5,11 @@ import { chamar, cookieDe, criarUsuario, entrarEscritorio, ativarTablet, criarTe
 describe("usuários do escritório", () => {
   it("cria usuário, que consegue entrar", async () => {
     const { cookie } = await entrarEscritorio();
-    const novo = await chamar("POST", "/api/usuarios", { corpo: { nome: "Bia", email: "Bia@AtraSeven.com.br", senha: "outra-senha-123" }, cookie });
+    const novo = await chamar("POST", "/api/usuarios", { corpo: { nome: "Bia", email: "Bia@AtraSeven.com.br", senha: "outra-chave-123" }, cookie });
     expect(novo.status).toBe(201);
     expect(novo.dados).toMatchObject({ nome: "Bia", email: "bia@atraseven.com.br", ativo: true });
     expect(novo.dados).not.toHaveProperty("senha_hash");
-    const login = await chamar("POST", "/api/escritorio/login", { corpo: { email: "bia@atraseven.com.br", senha: "outra-senha-123" } });
+    const login = await chamar("POST", "/api/escritorio/login", { corpo: { email: "bia@atraseven.com.br", senha: "outra-chave-123" } });
     expect(login.status).toBe(200);
     const lista = await chamar("GET", "/api/usuarios", { cookie });
     expect(lista.dados.map((u) => u.nome)).toEqual(["Ana Escritório", "Bia"]);
@@ -19,10 +19,28 @@ describe("usuários do escritório", () => {
     const { cookie } = await entrarEscritorio();
     const criar = (corpo) => chamar("POST", "/api/usuarios", { corpo, cookie });
     expect((await criar({ nome: "X", email: "x@a.com", senha: "curta" })).dados.campos).toEqual({ senha: "mínimo de 10 caracteres" });
-    expect((await criar({ nome: "X", email: "sem-arroba", senha: "senha-longa-123" })).dados.campos).toEqual({ email: "e-mail inválido" });
-    const repetido = await criar({ nome: "X", email: "ANA@atraseven.com.br", senha: "senha-longa-123" });
+    expect((await criar({ nome: "X", email: "sem-arroba", senha: "chave-longa-123" })).dados.campos).toEqual({ email: "e-mail inválido" });
+    const repetido = await criar({ nome: "X", email: "ANA@atraseven.com.br", senha: "chave-longa-123" });
     expect(repetido.status).toBe(409);
     expect(repetido.dados.erro).toBe("Já existe um usuário com este e-mail.");
+  });
+
+  it("recusa senha fácil de adivinhar, na criação e na troca", async () => {
+    const { id, cookie } = await entrarEscritorio();
+    const FACIL = { senha: "fácil de adivinhar: evite o nome da empresa, o seu e-mail e sequências como 123456" };
+    const criar = (senha) => chamar("POST", "/api/usuarios", { corpo: { nome: "Bruno", email: "bruno.lima@atraseven.com.br", senha }, cookie });
+    expect(await criar("Bruno.Lima-2026")).toMatchObject({ status: 400, dados: { campos: FACIL } });
+    expect((await criar("123456-galpao")).dados.campos).toEqual(FACIL);
+    expect((await chamar("GET", "/api/usuarios", { cookie })).dados).toHaveLength(1);
+
+    // Na troca, vale o e-mail de quem tem a senha trocada.
+    const bruno = await criarUsuario({ nome: "Bruno", email: "bruno.lima@atraseven.com.br", papel: "equipe" });
+    const trocar = (alvo, senha) => chamar("PATCH", `/api/usuarios/${alvo}`, { corpo: { senha }, cookie });
+    expect(await trocar(bruno.id, "BRUNO.LIMA-forte-9")).toMatchObject({ status: 400, dados: { campos: FACIL } });
+    expect((await trocar(id, "AtraSeven@2026")).dados.campos).toEqual(FACIL);
+    // Nada mudou: a senha antiga continua valendo.
+    expect((await chamar("POST", "/api/escritorio/login", { corpo: { email: bruno.email, senha: bruno.senha } })).status).toBe(200);
+    expect((await trocar(bruno.id, "Rolamento-Azul-77")).status).toBe(200);
   });
 
   it("desativar um usuário derruba a sessão dele; não dá para desativar a si mesmo", async () => {
@@ -38,10 +56,10 @@ describe("usuários do escritório", () => {
 
   it("trocar a senha faz a antiga parar de funcionar", async () => {
     const ana = await entrarEscritorio();
-    await chamar("PATCH", `/api/usuarios/${ana.id}`, { corpo: { senha: "senha-nova-456" }, cookie: ana.cookie });
+    await chamar("PATCH", `/api/usuarios/${ana.id}`, { corpo: { senha: "chave-nova-456" }, cookie: ana.cookie });
     const login = (senha) => chamar("POST", "/api/escritorio/login", { corpo: { email: ana.email, senha } });
     expect((await login(ana.senha)).status).toBe(401);
-    expect((await login("senha-nova-456")).status).toBe(200);
+    expect((await login("chave-nova-456")).status).toBe(200);
     expect((await chamar("GET", "/api/sessao", { cookie: ana.cookie })).status).toBe(200);
   });
 
@@ -53,7 +71,7 @@ describe("usuários do escritório", () => {
     const curta = cookieDe((await entrar({})).res);
     expect((await chamar("GET", "/api/sessao", { cookie: longa })).status).toBe(200);
     expect((await chamar("GET", "/api/sessao", { cookie: curta })).status).toBe(200);
-    const troca = await chamar("PATCH", `/api/usuarios/${bia.id}`, { corpo: { senha: "senha-nova-456" }, cookie: ana.cookie });
+    const troca = await chamar("PATCH", `/api/usuarios/${bia.id}`, { corpo: { senha: "chave-nova-456" }, cookie: ana.cookie });
     expect(troca.status).toBe(200);
     expect((await chamar("GET", "/api/sessao", { cookie: longa })).status).toBe(401);
     expect((await chamar("GET", "/api/sessao", { cookie: curta })).status).toBe(401);
@@ -69,7 +87,7 @@ describe("usuários do escritório", () => {
 
   it("usuário novo nasce equipe e o admin muda o papel", async () => {
     const { cookie } = await entrarEscritorio();
-    const novo = await chamar("POST", "/api/usuarios", { corpo: { nome: "Bia", email: "bia@atraseven.com.br", senha: "outra-senha-123" }, cookie });
+    const novo = await chamar("POST", "/api/usuarios", { corpo: { nome: "Bia", email: "bia@atraseven.com.br", senha: "outra-chave-123" }, cookie });
     expect(novo.dados.papel).toBe("equipe");
     const promovida = await chamar("PATCH", `/api/usuarios/${novo.dados.id}`, { corpo: { papel: "admin" }, cookie });
     expect(promovida.dados.papel).toBe("admin");

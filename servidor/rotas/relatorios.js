@@ -6,7 +6,7 @@ import { json, lerJson, agoraIso } from "../http.js";
 import { texto, textos, numero, opcao, dataIso, idDaRota, erroCampo, idLocal, pagina } from "../validar.js";
 import { stmtAtualizar, padraoLike, jaGravado } from "../db.js";
 import { exigirPermissao } from "../permissoes-tablet.js";
-import { relatorioEditavel, relatorioCompleto, tocar } from "../relatorio-base.js";
+import { relatorioEditavel, relatorioCompleto, tocar, reenvioSemHistorico } from "../relatorio-base.js";
 
 const STATUS = ["em_andamento", "enviado", "recebido", "orcado"];
 const POR_PAGINA = 50;
@@ -97,7 +97,7 @@ export function registrar(add) {
     const dados = await lerJson(ctx.request);
     const chaveLocal = idLocal(dados);
     const repetido = await jaGravado(env, "relatorios", chaveLocal);
-    if (repetido) return json(await relatorioCompleto(env, repetido));
+    if (repetido) return json((await reenvioSemHistorico(env, ctx.sessao, repetido, repetido)) ?? (await relatorioCompleto(env, repetido)));
 
     const equipamentoId = numero(dados, "equipamento_id", { obrigatorio: true, inteiro: true, min: 1 });
     const numeroOs = texto(dados, "numero_os", { obrigatorio: true, max: 30 });

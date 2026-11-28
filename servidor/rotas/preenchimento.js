@@ -7,7 +7,7 @@
 import { json, lerJson, ErroHttp, agoraIso } from "../http.js";
 import { texto, numero, opcao, dataIso, presente, idDaRota, erroCampo, idLocal } from "../validar.js";
 import { stmtAtualizar, jaGravado } from "../db.js";
-import { relatorioEditavel, tocar, CONSULTA_PECAS, CONSULTA_HORAS } from "../relatorio-base.js";
+import { relatorioEditavel, tocar, reenvioSemHistorico, CONSULTA_PECAS, CONSULTA_HORAS } from "../relatorio-base.js";
 
 const ESTADOS = ["ok", "atencao", "substituir", "na"];
 const SITUACOES = ["trocada", "necessaria"];
@@ -55,9 +55,12 @@ function registrarLista(add, { caminho, tabela, ler, consulta, carimbo }) {
     const devolver = async (subId, status) => json(await env.DB.prepare(`${consulta} WHERE x.id = ?`).bind(subId).first(), status);
 
     // Reenvio da fila: devolve o que já foi gravado, mesmo que o relatório
-    // tenha sido enviado depois.
+    // tenha sido enviado depois (sem "ver histórico", só { id, status }).
     const repetido = await jaGravado(env, tabela, chaveLocal, id);
-    if (repetido) return devolver(repetido, 200);
+    if (repetido) {
+      const resumo = await reenvioSemHistorico(env, ctx.sessao, id, repetido);
+      return resumo ? json(resumo) : devolver(repetido, 200);
+    }
 
     await relatorioEditavel(env, id);
     const valores = {

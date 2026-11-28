@@ -8,9 +8,13 @@ import { hashSenha } from "../servidor/cripto.js";
 
 export const BASE = "https://teste.local";
 
-export async function chamar(metodo, caminho, { corpo, cookie, tecnico, cabecalhos = {}, form } = {}) {
+/**
+ * base: o endereço do pedido (padrão: BASE). ambiente: os bindings (padrão:
+ * os do wrangler.toml, com HOSTS_DA_API vazio), para testar outra configuração.
+ */
+export async function chamar(metodo, caminho, { corpo, cookie, tecnico, cabecalhos = {}, form, base = BASE, ambiente = env } = {}) {
   const h = new Headers(cabecalhos);
-  if (metodo !== "GET" && !h.has("Origin")) h.set("Origin", BASE);
+  if (metodo !== "GET" && !h.has("Origin")) h.set("Origin", base);
   if (cookie) h.set("Cookie", cookie);
   if (tecnico) h.set("X-Tecnico", String(tecnico));
   let body;
@@ -20,7 +24,7 @@ export async function chamar(metodo, caminho, { corpo, cookie, tecnico, cabecalh
     h.set("Content-Type", "application/json");
     body = typeof corpo === "string" ? corpo : JSON.stringify(corpo);
   }
-  const res = await handle(new Request(BASE + caminho, { method: metodo, headers: h, body }), env);
+  const res = await handle(new Request(base + caminho, { method: metodo, headers: h, body }), ambiente);
   const tipo = res.headers.get("Content-Type") || "";
   const dados = tipo.includes("application/json") ? await res.json() : null;
   return { status: res.status, dados, res };

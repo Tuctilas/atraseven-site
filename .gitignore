@@ -5,6 +5,14 @@ node_modules/
 .env
 .env.local
 .env.production
+.env*
+
+# Segredos do wrangler pages dev (.dev.vars e variações)
+.dev.vars*
+
+# Cópias do banco (npx wrangler d1 export ... --output=backups/...): têm dados
+# pessoais e hashes de senha. O repositório é público: nunca comitar.
+backups/
 
 # Fotos enviadas localmente pela área ADM (em produção ficam no Supabase)
 uploads/

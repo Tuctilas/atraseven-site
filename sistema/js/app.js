@@ -37,6 +37,8 @@ function App() {
   const [erroSessao, setErroSessao] = useState(null);
   // Papel da sessão que caiu ("tablet" | "escritorio"), para o aviso certo.
   const [perdeuSessao, setPerdeuSessao] = useState(null);
+  // Aviso da tela de entrada depois de sair (ex.: "Sair de todos os computadores").
+  const [avisoEntrada, setAvisoEntrada] = useState(null);
   // O aviso só faz sentido se já havia sessão (o 401 da primeira consulta
   // de um aparelho novo também dispara o evento).
   const papelAtual = useRef(null);
@@ -96,6 +98,7 @@ function App() {
   /** Entrou (tablet ativado ou login do escritório). */
   const entrou = (s) => {
     setPerdeuSessao(null);
+    setAvisoEntrada(null);
     papelAtual.current = s.papel;
     // As filas do tablet só trabalham com sessão de tablet.
     if (s.papel === "tablet") {
@@ -107,7 +110,7 @@ function App() {
 
   if (sessao === null && ROTA_ESCRITORIO.test(location.hash)) {
     return html`<${TelaEntrar}
-      aviso=${perdeuSessao === "escritorio" ? AVISO_PERDA.escritorio : null}
+      aviso=${perdeuSessao === "escritorio" ? AVISO_PERDA.escritorio : avisoEntrada}
       aoEntrar=${(s) => {
         entrou(s);
         if (location.hash.startsWith("#/entrar")) irPara("#/relatorios");
@@ -129,8 +132,9 @@ function App() {
   if (sessao.papel === "escritorio") {
     return html`<${AppEscritorio}
       sessao=${sessao}
-      aoSair=${() => {
+      aoSair=${(aviso = null) => {
         papelAtual.current = null;
+        setAvisoEntrada(aviso);
         setSessao(null);
         irPara("#/entrar");
       }}

@@ -25,6 +25,35 @@ const admin = () => c.escritorio.cookie;
 const doTablet = (metodo, caminho, corpo) => chamar(metodo, caminho, { corpo, cookie: c.tablet, tecnico: c.tecnico });
 const doEscritorio = (metodo, caminho, corpo) => chamar(metodo, caminho, { corpo, cookie: admin() });
 const mudar = (corpo, id = tabletId) => chamar("PATCH", `/api/tablets/${id}`, { corpo, cookie: admin() });
+const enviar = (id) => env.DB.prepare("UPDATE relatorios SET status = 'enviado' WHERE id = ?").bind(id).run();
+
+const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 16, 74, 70, 73, 70, 0, 1]);
+function enviarFoto(relatorioId, idLocal) {
+  const form = new FormData();
+  form.append("arquivo", new File([JPEG], "foto", { type: "image/jpeg" }));
+  form.append("etapa", "chegada");
+  if (idLocal) form.append("id_local", idLocal);
+  return chamar("POST", `/api/relatorios/${relatorioId}/fotos`, { form, cookie: c.tablet, tecnico: c.tecnico });
+}
+
+/** Cria um relatório com uma peça, uma hora e uma foto, todos com id_local (como a fila do tablet). */
+async function relatorioComTudo(sufixo) {
+  const corpo = { equipamento_id: c.equipamentoId, numero_os: `OS-${sufixo}`, id_local: `relatorio-${sufixo}` };
+  const peca = { descricao: "Rolamento 6205", quantidade: 2, situacao: "trocada", id_local: `peca-${sufixo}` };
+  const hora = { tecnico_id: c.tecnico, data: "2026-11-27", horas: 1.5, id_local: `hora-${sufixo}` };
+  const rel = (await doTablet("POST", "/api/relatorios", corpo)).dados;
+  const p = (await doTablet("POST", `/api/relatorios/${rel.id}/pecas`, peca)).dados;
+  const h = (await doTablet("POST", `/api/relatorios/${rel.id}/horas`, hora)).dados;
+  const f = (await enviarFoto(rel.id, `foto-${sufixo}`)).dados;
+  // Reenvio de cada criação, como a fila faz quando a resposta se perde.
+  const reenviar = {
+    relatorio: () => doTablet("POST", "/api/relatorios", corpo),
+    peca: () => doTablet("POST", `/api/relatorios/${rel.id}/pecas`, peca),
+    hora: () => doTablet("POST", `/api/relatorios/${rel.id}/horas`, hora),
+    foto: () => enviarFoto(rel.id, `foto-${sufixo}`),
+  };
+  return { rel, ids: { relatorio: rel.id, peca: p.id, hora: h.id, foto: f.id }, reenviar };
+}
 
 describe("permissões do tablet", () => {
   it("GET /api/tablets traz as três permissões liberadas num tablet novo", async () => {
@@ -120,5 +149,56 @@ describe("permissões do tablet", () => {
     expect((await doTablet("PATCH", `/api/equipamentos/${c.equipamentoId}`, { tag: "X" })).status).toBe(403);
     expect((await doEscritorio("PATCH", `/api/clientes/${c.clienteId}`, { cidade: "X" })).status).toBe(200);
     expect((await doEscritorio("PATCH", `/api/equipamentos/${c.equipamentoId}`, { tag: "X" })).status).toBe(200);
+  });
+
+  it("sem ver_historico, a foto de relatório enviado é 403; a de relatório em andamento sai normal", async () => {
+    const aberto = await novoRelatorio(c, "OS-A");
+    const outro = await novoRelatorio(c, "OS-B");
+    const fotoAberto = (await enviarFoto(aberto.id)).dados;
+    const fotoEnviado = (await enviarFoto(outro.id)).dados;
+    await enviar(outro.id);
+    await mudar({ ver_historico: false });
+
+    const negada = await doTablet("GET", fotoEnviado.url);
+    expect(negada.status).toBe(403);
+    expect(negada.dados).toMatchObject({ codigo: "sem_permissao", erro: NEGADO.ver_historico });
+    expect((await doTablet("GET", fotoAberto.url)).status).toBe(200);
+    expect((await doEscritorio("GET", fotoEnviado.url)).status).toBe(200);
+
+    await mudar({ ver_historico: true });
+    expect((await doTablet("GET", fotoEnviado.url)).status).toBe(200);
+  });
+
+  it("sem ver_historico, o reenvio de algo de relatório já enviado devolve só { id, status }", async () => {
+    const { ids, reenviar } = await relatorioComTudo("0001");
+    await enviar(ids.relatorio);
+    await mudar({ ver_historico: false });
+    for (const [tipo, reenvio] of Object.entries(reenviar)) {
+      const r = await reenvio();
+      expect(r.status, tipo).toBe(200);
+      expect(r.dados, tipo).toEqual({ id: ids[tipo], status: "enviado" });
+    }
+    // O reenvio continua sem duplicar nada.
+    for (const tabela of ["relatorios", "pecas", "horas", "fotos"]) {
+      expect((await env.DB.prepare(`SELECT COUNT(*) AS n FROM ${tabela}`).first()).n, tabela).toBe(1);
+    }
+  });
+
+  it("com ver_historico, ou com o relatório em andamento, o reenvio devolve o registro completo", async () => {
+    const enviado = await relatorioComTudo("0002");
+    await enviar(enviado.ids.relatorio);
+    const comPermissao = await enviado.reenviar.relatorio();
+    expect(comPermissao.dados).toMatchObject({ id: enviado.ids.relatorio, status: "enviado", numero_os: "OS-0002" });
+    expect(comPermissao.dados.itens).toHaveLength(3);
+    expect((await enviado.reenviar.peca()).dados).toMatchObject({ id: enviado.ids.peca, descricao: "Rolamento 6205" });
+
+    await mudar({ ver_historico: false });
+    const aberto = await relatorioComTudo("0003");
+    const rel = await aberto.reenviar.relatorio();
+    expect(rel.dados).toMatchObject({ id: aberto.ids.relatorio, status: "em_andamento", numero_os: "OS-0003" });
+    expect(rel.dados.itens).toHaveLength(3);
+    expect((await aberto.reenviar.peca()).dados).toMatchObject({ id: aberto.ids.peca, descricao: "Rolamento 6205" });
+    expect((await aberto.reenviar.hora()).dados).toMatchObject({ id: aberto.ids.hora, horas: 1.5 });
+    expect((await aberto.reenviar.foto()).dados).toMatchObject({ id: aberto.ids.foto, url: `/api/fotos/${aberto.ids.foto}` });
   });
 });

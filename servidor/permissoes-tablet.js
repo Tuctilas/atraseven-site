@@ -17,10 +17,14 @@ export function permissoesDaLinha(linha) {
   return Object.fromEntries(PERMISSOES_TABLET.map((p) => [p.chave, linha[p.coluna] === 1]));
 }
 
+/** A sessão pode? O escritório sempre pode; o tablet, só o que o admin liberou. */
+export function temPermissao(sessao, chave) {
+  return sessao.tipo !== "tablet" || sessao.permissoes?.[chave] === true;
+}
+
 /** Só age em sessão de tablet; o escritório não depende destas permissões. */
 export function exigirPermissao(sessao, chave) {
-  if (sessao.tipo !== "tablet") return;
-  if (sessao.permissoes?.[chave] === true) return;
+  if (temPermissao(sessao, chave)) return;
   const regra = PERMISSOES_TABLET.find((p) => p.chave === chave);
   throw new ErroHttp(403, regra.negado, { codigo: "sem_permissao" });
 }
