@@ -1,6 +1,8 @@
 /**
  * escritorio/clientes.js | Clientes (lista, busca, cadastro, edição),
- * equipamentos de cada cliente e o histórico de cada equipamento.
+ * equipamentos de cada cliente e o histórico de cada equipamento. O
+ * histórico e o atalho "Relatórios deste cliente" são relatórios: só
+ * aparecem para quem tem o módulo de relatórios (verRelatorios).
  */
 import { html, useState, useEffect } from "../preact.js";
 import { api, avisar } from "../servicos.js";
@@ -62,7 +64,7 @@ export function TelaClientes({ q, pagina }) {
   <//>`;
 }
 
-export function TelaCliente({ id }) {
+export function TelaCliente({ id, verRelatorios }) {
   const [novoEquipamento, setNovoEquipamento] = useState(false);
   const { dados, erro, recarregar } = useCarga(async () => {
     const [cliente, equipamentos, tipos] = await Promise.all([
@@ -89,7 +91,7 @@ export function TelaCliente({ id }) {
     irPara(`#/equipamentos/${e.id}`);
   }
 
-  return html`<${Pagina} titulo=${cliente.nome} voltar="#/clientes" acoes=${html`<a class="botao" href=${hashRelatorios({ cliente_id: id })}>Relatórios deste cliente</a>`}>
+  return html`<${Pagina} titulo=${cliente.nome} voltar="#/clientes" acoes=${verRelatorios && html`<a class="botao" href=${hashRelatorios({ cliente_id: id })}>Relatórios deste cliente</a>`}>
     <div class="e-colunas">
       <div class="e-cartao"><h2 class="e-subtitulo">Dados</h2><${Formulario} campos=${CAMPOS_CLIENTE} inicial=${cliente} aoSalvar=${salvar} /></div>
       <div>
@@ -107,12 +109,17 @@ export function TelaCliente({ id }) {
   <//>`;
 }
 
-export function TelaEquipamento({ id }) {
+export function TelaEquipamento({ id, verRelatorios }) {
   const { dados, erro, recarregar } = useCarga(async () => {
-    const [equipamento, historico, tipos] = await Promise.all([api.get(`/api/equipamentos/${id}`), api.get(`/api/equipamentos/${id}/historico`), api.get("/api/tipos")]);
+    // Sem o módulo de relatórios, o histórico nem é pedido (historico: null).
+    const [equipamento, historico, tipos] = await Promise.all([
+      api.get(`/api/equipamentos/${id}`),
+      verRelatorios ? api.get(`/api/equipamentos/${id}/historico`) : null,
+      api.get("/api/tipos"),
+    ]);
     // O tipo atual entra mesmo se estiver inativo (só não pode ser escolhido de novo).
     return { equipamento, historico, tipos: tipos.filter((t) => t.ativo || t.id === equipamento.tipo_id) };
-  }, [id]);
+  }, [id, verRelatorios]);
 
   if (erro && !dados) return html`<${Pagina} titulo="Equipamento" voltar="#/clientes"><${ErroCarga} erro=${erro} tentarDeNovo=${recarregar} /><//>`;
   if (!dados) return html`<${Pagina} titulo="Equipamento" voltar="#/clientes"><${Carregando} /><//>`;
@@ -131,7 +138,8 @@ export function TelaEquipamento({ id }) {
     <p class="e-linha-status">Cliente: <a href=${`#/clientes/${e.cliente_id}`}>${e.cliente_nome}</a></p>
     <div class="e-colunas">
       <div class="e-cartao"><h2 class="e-subtitulo">Dados</h2><${Formulario} campos=${camposEquipamento(tipos)} inicial=${inicial} aoSalvar=${salvar} /></div>
-      <div>
+      ${historico &&
+      html`<div>
         <h2 class="e-subtitulo">Histórico de manutenções</h2>
         ${historico.length === 0 && html`<p class="vazio">Nenhum relatório deste equipamento.</p>`}
         ${historico.length > 0 &&
@@ -140,7 +148,7 @@ export function TelaEquipamento({ id }) {
             (r) => html`<tr key=${r.id}><td><a href=${`#/relatorios/${r.id}`}>${r.numero_os}</a></td><td><${SeloStatus} status=${r.status} /></td>
               <td>${dataCurta(r.criado_em)}</td><td>${r.enviado_em ? dataCurta(r.enviado_em) : "—"}</td><td>${r.defeito_relatado ?? ""}</td></tr>`
           )}</tbody></table>`}
-      </div>
+      </div>`}
     </div>
   <//>`;
 }

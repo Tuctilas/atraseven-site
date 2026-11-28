@@ -76,12 +76,12 @@ function filtros(url, sessao) {
 
 export function registrar(add) {
   // Registrada ANTES de /api/relatorios/:id, senão ":id" capturaria "contagem".
-  add("GET", "/api/relatorios/contagem", ["escritorio"], async ({ env }) => {
+  add("GET", "/api/relatorios/contagem", ["mod:relatorios"], async ({ env }) => {
     const r = await env.DB.prepare("SELECT COUNT(*) AS n FROM relatorios WHERE status = 'enviado' AND visto_escritorio_em IS NULL").first();
     return json({ nao_vistos: r.n });
   });
 
-  add("GET", "/api/relatorios", ["escritorio", "tablet"], async ({ env, url, sessao }) => {
+  add("GET", "/api/relatorios", ["mod:relatorios", "tablet"], async ({ env, url, sessao }) => {
     const { where, params } = filtros(url, sessao);
     const p = pagina(url);
     const [lista, total] = await env.DB.batch([
@@ -137,7 +137,7 @@ export function registrar(add) {
     return json(await relatorioCompleto(env, novo.id), 201);
   });
 
-  add("GET", "/api/relatorios/:id", ["escritorio", "tablet"], async ({ env, params, sessao }) => {
+  add("GET", "/api/relatorios/:id", ["mod:relatorios", "tablet"], async ({ env, params, sessao }) => {
     const id = idDaRota(params.id);
     const r = await relatorioCompleto(env, id);
     if (r.status !== "em_andamento") exigirPermissao(sessao, "ver_historico");

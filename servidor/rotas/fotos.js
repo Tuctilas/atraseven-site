@@ -86,7 +86,7 @@ export function registrar(add) {
     return json(await fotoParaResposta(env, nova.id), 201);
   });
 
-  add("GET", "/api/fotos/:id", ["escritorio", "tablet"], async ({ request, env, params, sessao }) => {
+  add("GET", "/api/fotos/:id", ["mod:relatorios", "tablet"], async ({ request, env, params, sessao }) => {
     const foto = await primeiroOu404(
       env,
       "SELECT f.r2_chave, f.mime, r.status FROM fotos f JOIN relatorios r ON r.id = f.relatorio_id WHERE f.id = ?",

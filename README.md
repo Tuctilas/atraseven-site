@@ -291,6 +291,7 @@ Decisões que não devem ser desfeitas:
 | `servidor/tokens-senha.js` | O link leva o token só depois do `#`, e a tela manda o token no corpo de um `POST` | O token não aparece em log nem no endereço da API |
 | `servidor/tokens-senha.js` | O endereço do link é a origem do próprio pedido (sem variável `SITE_URL`), sempre com `https` fora do computador local | Na produção a API só atende no www (`HOSTS_DA_API`), então o link sai com o www; no preview e no computador, o link aponta para o banco onde o token foi gravado, sem configurar nada |
 | `servidor/rotas/usuarios.js` | Trocar a senha pelo admin, desativar ou reativar marca os links pendentes da pessoa como usados, no mesmo lote e com a mesma condição do último admin | Reativar alguém não faz um link antigo voltar a valer, e um link de antes não troca a senha que o admin acabou de definir |
+| `servidor/sessao.js` e `servidor/modulos.js` | Os módulos da equipe viram papéis `mod:<chave>`, lidos do banco a cada requisição; cada rota do escritório exige o módulo dela, e `["escritorio"]` fica só para as listas comuns, a sessão e o logout. As rotas de Usuários continuam `["admin"]` | O servidor barra (403) o que não foi liberado, mesmo que a tela mostre; a mudança vale na hora; e ninguém da equipe consegue se dar mais acesso |
 
 ### App do tablet (`/sistema`)
 
@@ -320,11 +321,12 @@ Abra `http://localhost:8788/sistema/` e ative com o código **123456**. Os dados
 
 ### Papéis e tela Site
 
-- **Papéis:** `admin` vê e muda tudo (técnicos, tipos, tablets, usuários e o site); `equipe` vê só Relatórios e Clientes. O primeiro usuário (`scripts/criar-usuario.mjs`) nasce admin; os criados pela tela nascem equipe, e o admin muda o papel em Usuários. Sempre sobra pelo menos um admin ativo.
+- **Papéis:** `admin` vê e muda tudo (técnicos, tipos, tablets, usuários e o site); `equipe` vê os módulos que o admin marca na tela Usuários. O primeiro usuário (`scripts/criar-usuario.mjs`) nasce admin; os criados pela tela nascem equipe, e o admin muda o papel em Usuários. Sempre sobra pelo menos um admin ativo.
+- **O que cada pessoa da equipe vê:** em Usuários, a coluna **O que pode ver** tem uma caixa para cada módulo (Relatórios, Clientes, Técnicos, Tipos e checklists, Tablets e Site), que salva na hora. O padrão, para quem já existia e para quem é cadastrado, é Relatórios e Clientes. Usuários fica só com o admin, para ninguém conseguir se dar mais acesso. Vale na hora (basta a pessoa recarregar a página), e o servidor barra (403) o que não foi liberado, não só esconde no menu. Os nomes de clientes, equipamentos, técnicos e tipos continuam abertos para todo o escritório, porque várias telas usam. Liberar Tablets dá também o poder de autorizar tablets, que entram nos relatórios e nos clientes pelo galpão.
 - **Usuário novo recebe convite e cria a própria senha:** em Usuários, o admin informa só o nome e o e-mail. A pessoa recebe por e-mail um link que vale 72 horas, cria a senha e já entra. Na tela aparece um cartão com o mesmo link e o botão **Copiar link**, para mandar pelo WhatsApp (sem a chave do Resend, ou se o e-mail não chegar). Enquanto a pessoa não cria a senha, a situação dela é "Convite pendente", com o botão **Reenviar convite** (o link anterior deixa de valer).
 - **Link de nova senha:** para quem já tem senha, o botão **Link de nova senha** manda um link que vale 1 hora (por e-mail e no mesmo cartão). A senha de hoje continua valendo até o link ser usado. A tela não troca mais a senha de ninguém. Trocar a senha pela API, desativar ou reativar alguém derruba os links pendentes dessa pessoa.
-- **Tela Site** (`/sistema/#/site`, só admin): contato e fotos do site, publicados pela barra "Publicar no site". O Histórico guarda as 30 últimas versões e restaura qualquer uma. As fotos ficam no bucket `atrasevenfotos` e saem pelo próprio site em `/fotos/<arquivo>`; as que nenhuma versão usa são apagadas 24 h depois do envio.
-- Localmente, a equipe entra com `equipe@atraseven.local` / `senha-local-123`. O E2E (`npm run e2e`) também cobre a tela Site.
+- **Tela Site** (`/sistema/#/site`, para o admin e para quem tem o módulo Site): contato e fotos do site, publicados pela barra "Publicar no site". O Histórico guarda as 30 últimas versões e restaura qualquer uma. As fotos ficam no bucket `atrasevenfotos` e saem pelo próprio site em `/fotos/<arquivo>`; as que nenhuma versão usa são apagadas 24 h depois do envio.
+- Localmente, a equipe entra com `equipe@atraseven.local` / `senha-local-123`. O E2E (`npm run e2e`) também cobre a tela Site e a liberação por módulo (o admin marca o Site para a equipe, e ela vê no menu).
 
 ### Senha por e-mail
 

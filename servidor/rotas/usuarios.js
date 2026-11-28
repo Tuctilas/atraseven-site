@@ -1,6 +1,8 @@
 /**
- * rotas/usuarios.js | Usuários do escritório (e-mail + senha), só para o admin.
- * Papel: admin (vê e muda tudo) ou equipe (Relatórios e Clientes).
+ * rotas/usuarios.js | Usuários do escritório (e-mail + senha), só para o admin
+ * (não é módulo: ninguém da equipe consegue se dar mais acesso).
+ * Papel: admin (vê e muda tudo) ou equipe (vê os módulos que o admin marcou;
+ * padrão: Relatórios e Clientes).
  * Usuário novo nasce equipe e sem senha: recebe um convite por e-mail (o
  * admin também recebe o link, para mandar pelo WhatsApp) e cria a própria
  * senha. Para quem já tem senha, o admin manda um link de nova senha.
@@ -11,9 +13,10 @@ import { texto, textos, booleano, opcao, presente, idDaRota, erroCampo, exigirAl
 import { hashSenha } from "../cripto.js";
 import { stmtAtualizar, primeiroOu404, comAtivo } from "../db.js";
 import { mandarLinkDeSenha } from "../tokens-senha.js";
+import { validarModulos, textoDosModulos, modulosDoUsuario } from "../modulos.js";
 
 /** convite_pendente: a pessoa ainda não criou a senha pelo convite (senha vazia). */
-const CAMPOS = "id, nome, email, ativo, papel, senha_hash = '' AS convite_pendente";
+const CAMPOS = "id, nome, email, ativo, papel, modulos, senha_hash = '' AS convite_pendente";
 const PAPEIS = ["admin", "equipe"];
 /**
  * Sobra outro admin ativo além de `alvo` (uma coluna ou "?")? Rebaixar ou
@@ -24,8 +27,15 @@ const PAPEIS = ["admin", "equipe"];
 const sobraOutroAdmin = (alvo) =>
   `EXISTS (SELECT 1 FROM usuarios_escritorio o WHERE o.papel = 'admin' AND o.ativo = 1 AND o.id <> ${alvo})`;
 
-/** Linha do banco → resposta, com ativo e convite_pendente como true ou false. */
-const comoResposta = (linha) => ({ ...comAtivo(linha), convite_pendente: linha.convite_pendente === 1 });
+/**
+ * Linha do banco → resposta, com ativo e convite_pendente como true ou false
+ * e modulos como lista (o admin tem todos; a equipe, os gravados).
+ */
+const comoResposta = (linha) => ({
+  ...comAtivo(linha),
+  modulos: modulosDoUsuario(linha.papel, linha.modulos),
+  convite_pendente: linha.convite_pendente === 1,
+});
 
 function emailValido(dados) {
   const email = texto(dados, "email", { obrigatorio: true, max: 200 }).toLowerCase();
@@ -92,7 +102,7 @@ export function registrar(add) {
 
   add("PATCH", "/api/usuarios/:id", ["admin"], async ({ request, env, params, sessao }) => {
     const id = idDaRota(params.id);
-    const alvo = await primeiroOu404(env, "SELECT id, email FROM usuarios_escritorio WHERE id = ?", [id], "Usuário não encontrado.");
+    const alvo = await primeiroOu404(env, "SELECT id, email, papel FROM usuarios_escritorio WHERE id = ?", [id], "Usuário não encontrado.");
     const dados = await lerJson(request);
     const valores = textos(dados, { nome: { obrigatorio: true, max: 120 } }, { parcial: true });
     const proprio = id === sessao.refId;
@@ -126,6 +136,14 @@ export function registrar(add) {
         if (proprio) throw new ErroHttp(409, "Você não pode tirar o próprio acesso de admin.", { codigo: "proprio_usuario" });
         tiraAdmin = true;
       }
+    }
+    if (presente(dados, "modulos")) {
+      const modulos = validarModulos(dados.modulos);
+      // Vale o papel que a pessoa terá depois deste pedido (o papel pode vir
+      // junto): os módulos são só da equipe, porque o admin já vê tudo. Um
+      // admin rebaixado volta aos módulos gravados.
+      if ((valores.papel ?? alvo.papel) === "admin") throw new ErroHttp(409, "O admin já vê tudo.", { codigo: "admin_tem_tudo" });
+      valores.modulos = textoDosModulos(modulos);
     }
 
     const lote = [

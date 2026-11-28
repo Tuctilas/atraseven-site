@@ -18,7 +18,7 @@ const MAX_ERROS_CODIGO = 5;
 const CODIGO_INVALIDO = "Código inválido ou expirado. Peça um novo código ao escritório.";
 
 export function registrar(add) {
-  add("POST", "/api/tablets/codigo", ["admin"], async ({ request, env }) => {
+  add("POST", "/api/tablets/codigo", ["mod:tablets"], async ({ request, env }) => {
     const nome = texto(await lerJson(request), "nome", { obrigatorio: true, max: 60 });
     const codigo = gerarCodigo6();
     const expiraEm = daquiA(DEZ_MIN);
@@ -66,7 +66,7 @@ export function registrar(add) {
     return json({ papel: "tablet", nome: achado.nome }, 201, { "Set-Cookie": cookieSessao(token, "tablet") });
   });
 
-  add("GET", "/api/tablets", ["admin"], async ({ env }) => {
+  add("GET", "/api/tablets", ["mod:tablets"], async ({ env }) => {
     const colunas = PERMISSOES_TABLET.map((p) => p.coluna).join(", ");
     const { results } = await env.DB.prepare(
       `SELECT id, nome, criado_em, ultimo_uso_em, revogado_em, ${colunas} FROM tablets ORDER BY revogado_em IS NOT NULL, nome, id`
@@ -76,7 +76,7 @@ export function registrar(add) {
     );
   });
 
-  add("PATCH", "/api/tablets/:id", ["admin"], async ({ request, env, params }) => {
+  add("PATCH", "/api/tablets/:id", ["mod:tablets"], async ({ request, env, params }) => {
     const id = idDaRota(params.id);
     const valores = alteracoesDePermissao(await lerJson(request));
     const mudou = await stmtAtualizar(env, "tablets", id, valores, "revogado_em IS NULL").run();
@@ -89,7 +89,7 @@ export function registrar(add) {
     return json({ id: t.id, nome: t.nome, permissoes: permissoesDaLinha(t) });
   });
 
-  add("POST", "/api/tablets/:id/revogar", ["admin"], async ({ env, params }) => {
+  add("POST", "/api/tablets/:id/revogar", ["mod:tablets"], async ({ env, params }) => {
     const id = idDaRota(params.id);
     await primeiroOu404(env, "SELECT id FROM tablets WHERE id = ?", [id], "Tablet não encontrado.");
     await env.DB.batch([

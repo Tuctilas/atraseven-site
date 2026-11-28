@@ -47,9 +47,9 @@ export function registrar(add) {
     return json(results.map(comAtivo));
   });
 
-  add("GET", "/api/tipos/:id", ["admin"], async ({ env, params }) => json(await tipoComItens(env, idDaRota(params.id))));
+  add("GET", "/api/tipos/:id", ["mod:tipos"], async ({ env, params }) => json(await tipoComItens(env, idDaRota(params.id))));
 
-  add("POST", "/api/tipos", ["admin"], async ({ request, env }) => {
+  add("POST", "/api/tipos", ["mod:tipos"], async ({ request, env }) => {
     const nome = texto(await lerJson(request), "nome", { obrigatorio: true, max: 80 });
     await nomeLivre(env, nome);
     const novo = await env.DB.prepare(`INSERT INTO tipos_redutor (nome, ativo, criado_em) VALUES (?, 1, ?) RETURNING ${CAMPOS_TIPO}`)
@@ -58,7 +58,7 @@ export function registrar(add) {
     return json(comAtivo(novo), 201);
   });
 
-  add("PATCH", "/api/tipos/:id", ["admin"], async ({ request, env, params }) => {
+  add("PATCH", "/api/tipos/:id", ["mod:tipos"], async ({ request, env, params }) => {
     const id = idDaRota(params.id);
     await buscarTipo(env, id);
     const dados = await lerJson(request);
@@ -69,7 +69,7 @@ export function registrar(add) {
     return json(comAtivo(await buscarTipo(env, id)));
   });
 
-  add("POST", "/api/tipos/:id/itens", ["admin"], async ({ request, env, params }) => {
+  add("POST", "/api/tipos/:id/itens", ["mod:tipos"], async ({ request, env, params }) => {
     const tipoId = idDaRota(params.id);
     await buscarTipo(env, tipoId);
     const dados = await lerJson(request);
@@ -82,7 +82,7 @@ export function registrar(add) {
     return json(comAtivo(novo), 201);
   });
 
-  add("PATCH", "/api/itens/:id", ["admin"], async ({ request, env, params }) => {
+  add("PATCH", "/api/itens/:id", ["mod:tipos"], async ({ request, env, params }) => {
     const id = idDaRota(params.id);
     const atual = await primeiroOu404(env, `SELECT ${CAMPOS_ITEM} FROM itens_checklist WHERE id = ?`, [id], "Item não encontrado.");
     const dados = await lerJson(request);
@@ -97,7 +97,7 @@ export function registrar(add) {
     return json(comAtivo(await env.DB.prepare(`SELECT ${CAMPOS_ITEM} FROM itens_checklist WHERE id = ?`).bind(id).first()));
   });
 
-  add("PUT", "/api/tipos/:id/ordem", ["admin"], async ({ request, env, params }) => {
+  add("PUT", "/api/tipos/:id/ordem", ["mod:tipos"], async ({ request, env, params }) => {
     const tipoId = idDaRota(params.id);
     await buscarTipo(env, tipoId);
     const { ids } = await lerJson(request);

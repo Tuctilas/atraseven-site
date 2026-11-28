@@ -9,6 +9,7 @@ import { hashSenha } from "../cripto.js";
 import { criarSessao, cookieSessao } from "../sessao.js";
 import { registrarTentativa, desfazerTentativa } from "../limites.js";
 import { buscarTokenSenha, mandarLinkDeSenha } from "../tokens-senha.js";
+import { modulosDoUsuario } from "../modulos.js";
 
 const HORA_MS = 60 * 60 * 1000;
 const MAX_ESQUECI_IP = 5;
@@ -108,7 +109,7 @@ export function registrar(add) {
     // Como no login: "manter conectado" só com um true de verdade.
     const lembrar = dados.manter === true;
     const token = await criarSessao(env, "escritorio", link.usuario_id, { lembrar });
-    return json({ papel: "escritorio", nome: link.nome, admin: link.papel === "admin" }, 200, {
+    return json({ papel: "escritorio", nome: link.nome, admin: link.papel === "admin", modulos: modulosDoUsuario(link.papel, link.modulos) }, 200, {
       "Set-Cookie": cookieSessao(token, "escritorio", lembrar),
     });
   });

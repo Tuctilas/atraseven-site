@@ -2,14 +2,15 @@
  * escritorio/cadastros.js | Técnicos, tablets e usuários do escritório.
  * Nada é apagado: técnicos e usuários são desativados; tablets, revogados.
  * Usuário novo recebe um convite e cria a própria senha; o admin vê o link,
- * para mandar pelo WhatsApp se o e-mail não chegar.
+ * para mandar pelo WhatsApp se o e-mail não chegar. Na tela Usuários, o
+ * admin marca o que cada pessoa da equipe pode ver e usar (módulos).
  */
 import { html, useState } from "../preact.js";
 import { api, avisar } from "../servicos.js";
 import { dataHora, haQuanto } from "../formato.js";
 import { useCarga, Carregando, ErroCarga } from "../componentes.js";
 import { Pagina, Formulario } from "./ui.js";
-import { situacaoDoUsuario, botaoDeLink, textosDoLink } from "./regras.js";
+import { situacaoDoUsuario, botaoDeLink, textosDoLink, MODULOS, alternarModulo } from "./regras.js";
 
 /** Executa uma ação da lista, avisa o resultado e recarrega. */
 async function executar(fazer, aviso, recarregar) {
@@ -132,6 +133,38 @@ export function TelaTablets() {
 
 const ROTULO_PAPEL = { admin: "Admin", equipe: "Equipe" };
 
+/**
+ * O que a pessoa da equipe pode ver e usar: uma caixa por módulo, que salva
+ * na hora; se der erro, as caixas voltam ao que eram (como as permissões do
+ * tablet, na tela Tablets).
+ */
+function ModulosDoUsuario({ usuario }) {
+  const [marcados, setMarcados] = useState(usuario.modulos);
+  const [salvando, setSalvando] = useState(false);
+
+  async function mudar(chave, marcado) {
+    const anterior = marcados;
+    const novos = alternarModulo(anterior, chave, marcado);
+    setMarcados(novos);
+    setSalvando(true);
+    try {
+      const r = await api.patch(`/api/usuarios/${usuario.id}`, { modulos: novos });
+      setMarcados(r.modulos);
+      avisar("Salvo.", "ok");
+    } catch (e) {
+      setMarcados(anterior);
+      avisar(e.message, "erro");
+    }
+    setSalvando(false);
+  }
+
+  return html`<div class="e-permissoes">${MODULOS.map(
+    ({ chave, rotulo }) => html`<label key=${chave} class="e-permissao">
+      <input type="checkbox" checked=${marcados.includes(chave)} disabled=${salvando} onChange=${(e) => mudar(chave, e.currentTarget.checked)} /> ${rotulo}
+    </label>`
+  )}</div>`;
+}
+
 /** Usuário novo: só nome e e-mail. A pessoa cria a própria senha pelo convite. */
 const CAMPOS_USUARIO = [
   { nome: "nome", rotulo: "Nome", obrigatorio: true, max: 120 },
@@ -223,7 +256,7 @@ export function TelaUsuarios() {
   }
 
   return html`<${Pagina} titulo="Usuários do escritório" acoes=${editando === null && html`<button class="botao botao-principal" onClick=${() => abrir({ modo: "novo" })}>+ Novo usuário</button>`}>
-    <p class="dica">Admin vê e muda tudo, inclusive o site. Equipe vê só Relatórios e Clientes. Usuário novo entra como equipe e recebe um convite para criar a própria senha.</p>
+    <p class="dica">Admin vê e muda tudo, inclusive o site. Usuário novo entra como equipe, vendo só Relatórios e Clientes, e recebe um convite para criar a própria senha.</p>
     ${editando &&
     html`<div class="e-cartao">
       <h2 class="e-subtitulo">${editando.modo === "novo" ? "Novo usuário" : `Renomear ${editando.usuario.nome}`}</h2>
@@ -233,10 +266,11 @@ export function TelaUsuarios() {
     ${erro && html`<${ErroCarga} erro=${erro} tentarDeNovo=${recarregar} />`}
     ${carregando && !dados && html`<${Carregando} />`}
     ${dados &&
-    html`<table class="e-tabela"><thead><tr><th>Nome</th><th>E-mail</th><th>Papel</th><th>Situação</th><th></th></tr></thead>
+    html`<table class="e-tabela"><thead><tr><th>Nome</th><th>E-mail</th><th>Papel</th><th>Situação</th><th>O que pode ver</th><th></th></tr></thead>
       <tbody>${dados.map((u) => {
         const botao = botaoDeLink(u);
         return html`<tr key=${u.id} class=${u.ativo ? "" : "e-inativo"}><td>${u.nome}</td><td>${u.email}</td><td>${ROTULO_PAPEL[u.papel] ?? u.papel}</td><td>${situacaoDoUsuario(u)}</td>
+          <td>${u.papel === "admin" ? "Tudo (admin)" : html`<${ModulosDoUsuario} usuario=${u} />`}</td>
           <td class="e-acoes-linha">
             <button class="botao botao-pequeno" onClick=${() => abrir({ modo: "nome", usuario: u })}>Renomear</button>
             ${botao && html`<button class="botao botao-pequeno" disabled=${gerando} onClick=${() => mandarLink(u, botao)}>${botao.rotulo}</button>`}
@@ -244,5 +278,6 @@ export function TelaUsuarios() {
             <button class="botao botao-pequeno" onClick=${() => mudarAtivo(u)}>${u.ativo ? "Desativar" : "Ativar"}</button>
           </td></tr>`;
       })}</tbody></table>`}
+    ${dados && html`<p class="dica">Marque o que cada pessoa da equipe pode ver e usar. O admin vê tudo. Vale na hora.</p>`}
   <//>`;
 }

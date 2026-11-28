@@ -46,7 +46,7 @@ export function registrar(add) {
     return json({ ok: true, status: "enviado" });
   });
 
-  add("POST", "/api/relatorios/:id/status", ["escritorio"], async ({ request, env, params, sessao }) => {
+  add("POST", "/api/relatorios/:id/status", ["mod:relatorios"], async ({ request, env, params, sessao }) => {
     const id = idDaRota(params.id);
     const novo = opcao(await lerJson(request), "status", ["recebido", "orcado"], { obrigatorio: true });
     const r = await relatorioOu404(env, id);
@@ -63,7 +63,7 @@ export function registrar(add) {
     return json({ ok: true, status: novo });
   });
 
-  add("POST", "/api/relatorios/:id/reabrir", ["escritorio"], async ({ env, params, sessao }) => {
+  add("POST", "/api/relatorios/:id/reabrir", ["mod:relatorios"], async ({ env, params, sessao }) => {
     const id = idDaRota(params.id);
     const r = await relatorioOu404(env, id);
     if (r.status === "em_andamento") {

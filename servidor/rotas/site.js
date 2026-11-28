@@ -1,6 +1,7 @@
 /**
  * rotas/site.js | Conteúdo do site institucional: leitura pública (o site
- * busca ao abrir a página) e edição pelo admin, com histórico e restauração, e o envio das fotos (servidor/site-fotos.js).
+ * busca ao abrir a página) e edição pelo admin (ou por quem tem o módulo
+ * Site), com histórico e restauração, e o envio das fotos (servidor/site-fotos.js).
  */
 import { json, lerJson, ErroHttp, etagConfere } from "../http.js";
 import { idDaRota, erroCampo } from "../validar.js";
@@ -32,9 +33,9 @@ export function registrar(add) {
     return json(paraSite(atual.conteudo), 200, cabecalhos);
   });
 
-  add("GET", "/api/site/admin", ["admin"], async ({ env }) => json(await versaoAtual(env)));
+  add("GET", "/api/site/admin", ["mod:site"], async ({ env }) => json(await versaoAtual(env)));
 
-  add("PUT", "/api/site/admin", ["admin"], async ({ request, env, sessao }) => {
+  add("PUT", "/api/site/admin", ["mod:site"], async ({ request, env, sessao }) => {
     const dados = await lerJson(request);
     const base = baseDe(dados);
     const { conteudo } = dados;
@@ -46,11 +47,11 @@ export function registrar(add) {
     return json(nova);
   });
 
-  add("POST", "/api/site/fotos", ["admin"], ({ request, env }) => receberFoto(request, env));
+  add("POST", "/api/site/fotos", ["mod:site"], ({ request, env }) => receberFoto(request, env));
 
-  add("GET", "/api/site/versoes", ["admin"], async ({ env }) => json(await listarVersoes(env)));
+  add("GET", "/api/site/versoes", ["mod:site"], async ({ env }) => json(await listarVersoes(env)));
 
-  add("POST", "/api/site/versoes/:id/restaurar", ["admin"], async ({ request, env, params, sessao }) => {
+  add("POST", "/api/site/versoes/:id/restaurar", ["mod:site"], async ({ request, env, params, sessao }) => {
     const id = idDaRota(params.id);
     const base = baseDe(await lerJson(request));
     const escolhida = await versaoPorId(env, id);

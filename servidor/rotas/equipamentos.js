@@ -43,7 +43,7 @@ export function registrar(add) {
 
   add("GET", "/api/equipamentos/:id", ["escritorio", "tablet"], async ({ env, params }) => json(await buscar(env, idDaRota(params.id))));
 
-  add("GET", "/api/equipamentos/:id/historico", ["escritorio", "tablet"], async ({ env, params, sessao }) => {
+  add("GET", "/api/equipamentos/:id/historico", ["mod:relatorios", "tablet"], async ({ env, params, sessao }) => {
     exigirPermissao(sessao, "ver_historico");
     const id = idDaRota(params.id);
     await buscar(env, id);
@@ -54,7 +54,7 @@ export function registrar(add) {
     return json(results);
   });
 
-  add("POST", "/api/equipamentos", ["escritorio", "tablet"], async ({ request, env, sessao }) => {
+  add("POST", "/api/equipamentos", ["mod:clientes", "tablet"], async ({ request, env, sessao }) => {
     exigirPermissao(sessao, "cadastrar_equipamentos");
     const dados = await lerJson(request);
     const clienteId = numero(dados, "cliente_id", { obrigatorio: true, inteiro: true, min: 1 });
@@ -70,7 +70,7 @@ export function registrar(add) {
     return json(await buscar(env, novo.id), 201);
   });
 
-  add("PATCH", "/api/equipamentos/:id", ["escritorio"], async ({ request, env, params }) => {
+  add("PATCH", "/api/equipamentos/:id", ["mod:clientes"], async ({ request, env, params }) => {
     const id = idDaRota(params.id);
     await buscar(env, id);
     const dados = await lerJson(request);

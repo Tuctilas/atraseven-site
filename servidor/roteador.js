@@ -10,8 +10,9 @@ export function criarRoteador() {
    * @param {string} metodo  "GET" | "POST" | "PUT" | "PATCH" | "DELETE"
    * @param {string} padrao  ex.: "/api/relatorios/:id/itens/:item_id"
    * @param {"publico" | string[]} papeis  "publico" ou a lista de papéis aceitos:
-   *   "escritorio" (admin e equipe), "admin" (só admin) e "tablet". A rota passa
-   *   se algum deles estiver na sessão.
+   *   "escritorio" (todo o escritório, admin e equipe), "mod:<chave>" (quem tem
+   *   o módulo: o admin e a equipe com ele marcado, ver modulos.js), "admin"
+   *   (só admin) e "tablet". A rota passa se algum deles estiver na sessão.
    * @param {(ctx) => Promise<Response>} handler
    */
   function add(metodo, padrao, papeis, handler) {

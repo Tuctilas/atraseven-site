@@ -15,7 +15,7 @@ export function registrar(add) {
     return json(results.map(comAtivo));
   });
 
-  add("POST", "/api/tecnicos", ["admin"], async ({ request, env }) => {
+  add("POST", "/api/tecnicos", ["mod:tecnicos"], async ({ request, env }) => {
     const nome = texto(await lerJson(request), "nome", { obrigatorio: true, max: 80 });
     const novo = await env.DB.prepare(`INSERT INTO tecnicos (nome, ativo, criado_em) VALUES (?, 1, ?) RETURNING ${CAMPOS}`)
       .bind(nome, agoraIso())
@@ -23,7 +23,7 @@ export function registrar(add) {
     return json(comAtivo(novo), 201);
   });
 
-  add("PATCH", "/api/tecnicos/:id", ["admin"], async ({ request, env, params }) => {
+  add("PATCH", "/api/tecnicos/:id", ["mod:tecnicos"], async ({ request, env, params }) => {
     const id = idDaRota(params.id);
     await primeiroOu404(env, "SELECT id FROM tecnicos WHERE id = ?", [id], "Técnico não encontrado.");
     const dados = await lerJson(request);

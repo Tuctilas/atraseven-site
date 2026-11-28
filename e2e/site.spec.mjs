@@ -1,7 +1,8 @@
 /**
  * e2e/site.spec.mjs | Tela Site (spec do site no sistema, seção 12): o
  * admin troca o WhatsApp e põe uma foto, e o site mostra; restaurar pelo
- * histórico volta o site ao anterior; a equipe não vê as seções de admin.
+ * histórico volta o site ao anterior; a equipe vê só o que o admin liberou
+ * (padrão: Relatórios e Clientes), e o admin libera o Site pela tela Usuários.
  * Roda depois de fluxo.spec.mjs, no mesmo servidor e banco de testes.
  */
 import { test, expect } from "@playwright/test";
@@ -69,5 +70,36 @@ test.describe.serial("site no sistema", () => {
     await expect(menu.getByRole("link")).toHaveText([/^Relatórios/, "Clientes"]);
     await p.goto("/sistema/#/site");
     await expect(p.getByRole("heading", { name: "Sem permissão" })).toBeVisible();
+  });
+
+  test("o admin libera o Site para a equipe, que vê no menu depois de recarregar; depois o admin desmarca", async ({ browser }) => {
+    const equipe = await (await browser.newContext(PC)).newPage();
+    await entrar(equipe, "equipe@atraseven.local");
+    const menu = equipe.getByRole("navigation", { name: "Menu do escritório" });
+    await expect(menu.getByRole("link")).toHaveText([/^Relatórios/, "Clientes"]);
+
+    // 1. O admin marca "Site" para a equipe na tela Usuários: salva na hora.
+    await admin.getByRole("link", { name: "Usuários" }).click();
+    await expect(admin.locator("tr", { hasText: "teste@atraseven.local" })).toContainText("Tudo (admin)");
+    const caixaSite = admin.locator("tr", { hasText: "equipe@atraseven.local" }).getByRole("checkbox", { name: "Site", exact: true });
+    await expect(caixaSite).not.toBeChecked();
+    const salvou = admin.waitForResponse((r) => r.request().method() === "PATCH" && r.url().includes("/api/usuarios/"));
+    await caixaSite.check();
+    expect((await salvou).ok()).toBe(true);
+    await expect(admin.getByText("Salvo.", { exact: true })).toBeVisible();
+
+    // 2. A equipe recarrega, vê "Site" no menu e abre a tela.
+    await equipe.reload();
+    await expect(menu.getByRole("link")).toHaveText([/^Relatórios/, "Clientes", "Site"]);
+    await menu.getByRole("link", { name: "Site", exact: true }).click();
+    await expect(equipe.getByRole("heading", { name: "Site", exact: true })).toBeVisible();
+
+    // 3. O admin desmarca, para não afetar os outros testes; recarregando, a equipe perde o Site.
+    const tirou = admin.waitForResponse((r) => r.request().method() === "PATCH" && r.url().includes("/api/usuarios/"));
+    await caixaSite.uncheck();
+    expect((await tirou).ok()).toBe(true);
+    await equipe.reload();
+    await expect(menu.getByRole("link")).toHaveText([/^Relatórios/, "Clientes"]);
+    await expect(equipe.getByRole("heading", { name: "Sem permissão" })).toBeVisible();
   });
 });

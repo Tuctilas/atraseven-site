@@ -6,13 +6,16 @@ import { papeisDe } from "../servidor/sessao.js";
 
 const login = (corpo, cabecalhos) => chamar("POST", "/api/escritorio/login", { corpo, cabecalhos });
 const HORA = 60 * 60 * 1000;
+/** O admin tem todos os módulos; a equipe nasce com Relatórios e Clientes. */
+const TODOS_OS_MODULOS = ["relatorios", "clientes", "tecnicos", "tipos", "tablets", "site"];
+const MODULOS_PADRAO = ["relatorios", "clientes"];
 
 describe("login do escritório", () => {
   it("entra com e-mail (sem diferenciar maiúsculas) e senha certos", async () => {
     const u = await criarUsuario();
     const { status, dados, res } = await login({ email: "ANA@atraseven.com.br", senha: u.senha });
     expect(status).toBe(200);
-    expect(dados).toEqual({ papel: "escritorio", nome: "Ana Escritório", admin: true });
+    expect(dados).toEqual({ papel: "escritorio", nome: "Ana Escritório", admin: true, modulos: TODOS_OS_MODULOS });
     expect(res.headers.get("Set-Cookie")).toMatch(
       /^__Host-atra_sessao=[0-9a-f]{64}; Path=\/; HttpOnly; Secure; SameSite=Strict; Max-Age=28800$/
     );
@@ -82,7 +85,7 @@ describe("login do escritório", () => {
   it("a equipe entra sem acesso de admin", async () => {
     const u = await criarUsuario({ papel: "equipe" });
     const { dados } = await login({ email: u.email, senha: u.senha });
-    expect(dados).toEqual({ papel: "escritorio", nome: "Ana Escritório", admin: false });
+    expect(dados).toEqual({ papel: "escritorio", nome: "Ana Escritório", admin: false, modulos: MODULOS_PADRAO });
   });
 
   it("com 'manter conectado', a sessão e o cookie valem 30 dias sem uso; sem, 8 horas", async () => {
@@ -116,7 +119,7 @@ describe("sessão", () => {
     const { cookie } = await entrarEscritorio();
     const { status, dados, res } = await chamar("GET", "/api/sessao", { cookie });
     expect(status).toBe(200);
-    expect(dados).toEqual({ papel: "escritorio", nome: "Ana Escritório", admin: true });
+    expect(dados).toEqual({ papel: "escritorio", nome: "Ana Escritório", admin: true, modulos: TODOS_OS_MODULOS });
     expect(cookieDe(res)).toBe(cookie);
   });
 
@@ -139,7 +142,7 @@ describe("sessão", () => {
     const { id, cookie } = await entrarEscritorio();
     expect((await chamar("GET", "/api/usuarios", { cookie })).status).toBe(200);
     await env.DB.prepare("UPDATE usuarios_escritorio SET papel = 'equipe' WHERE id = ?").bind(id).run();
-    expect((await chamar("GET", "/api/sessao", { cookie })).dados).toEqual({ papel: "escritorio", nome: "Ana Escritório", admin: false });
+    expect((await chamar("GET", "/api/sessao", { cookie })).dados).toEqual({ papel: "escritorio", nome: "Ana Escritório", admin: false, modulos: MODULOS_PADRAO });
     expect((await chamar("GET", "/api/usuarios", { cookie })).status).toBe(403);
     expect((await chamar("GET", "/api/relatorios", { cookie })).status).toBe(200);
   });
@@ -200,7 +203,7 @@ describe("cookie __Host-atra_sessao (com a troca do nome antigo, atra_sessao)", 
     const ana = await entrarEscritorio();
     const bia = await entrarEscritorio({ nome: "Bia", email: "bia@atraseven.com.br", papel: "equipe" });
     const r = await chamar("GET", "/api/sessao", { cookie: `atra_sessao=${tokenDe(bia.cookie)}; ${ana.cookie}` });
-    expect(r.dados).toEqual({ papel: "escritorio", nome: "Ana Escritório", admin: true });
+    expect(r.dados).toEqual({ papel: "escritorio", nome: "Ana Escritório", admin: true, modulos: TODOS_OS_MODULOS });
   });
 
   it("logout e 'sair de todos' apagam os dois", async () => {
@@ -296,9 +299,14 @@ describe("proteções gerais", () => {
 });
 
 describe("papéis da sessão", () => {
-  it("tablet, equipe e admin (o admin também é escritório)", () => {
+  it("tablet; equipe com os módulos marcados; admin com todos (o admin também é escritório)", () => {
     expect(papeisDe("tablet", undefined)).toEqual(["tablet"]);
+    expect(papeisDe("escritorio", "equipe", "relatorios,clientes")).toEqual(["escritorio", "mod:relatorios", "mod:clientes"]);
+    expect(papeisDe("escritorio", "equipe", "site,xyz,site")).toEqual(["escritorio", "mod:site"]);
+    expect(papeisDe("escritorio", "equipe", "")).toEqual(["escritorio"]);
     expect(papeisDe("escritorio", "equipe")).toEqual(["escritorio"]);
-    expect(papeisDe("escritorio", "admin")).toEqual(["escritorio", "admin"]);
+    const todos = TODOS_OS_MODULOS.map((chave) => `mod:${chave}`);
+    expect(papeisDe("escritorio", "admin", "")).toEqual(["escritorio", "admin", ...todos]);
+    expect(papeisDe("escritorio", "admin", "relatorios,clientes")).toEqual(["escritorio", "admin", ...todos]);
   });
 });

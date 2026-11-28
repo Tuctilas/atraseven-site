@@ -63,7 +63,7 @@ Todo erro é JSON:
 | 400 | `tecnico_invalido` | Voltar para *Quem é você?*, **sem tirar a alteração da fila** (o técnico pode ter sido desativado; outro técnico reenvia) |
 | 401 | `sem_sessao` | Sessão expirou ou tablet revogado: tela de entrada, **preservando a fila** |
 | 401 | — | Só no login: e-mail ou senha inválidos (também para quem ainda não criou a senha pelo convite) |
-| 403 | — | Papel sem permissão ou `Origin` errado (bug do front) |
+| 403 | — | Papel sem permissão (inclusive a equipe sem o módulo da rota) ou `Origin` errado (bug do front) |
 | 404 | — | Não existe (ou a API foi chamada fora do endereço oficial) |
 | 404 | `link_invalido` | Link de senha vencido, já usado, trocado por um mais novo ou de usuário desativado: pedir outro |
 | 405 | — | Método errado na rota (bug do front) |
@@ -74,6 +74,7 @@ Todo erro é JSON:
 | 409 | `email_em_uso` | Já existe usuário com o e-mail |
 | 409 | `proprio_usuario` | Tentou desativar a si mesmo ou tirar o próprio acesso de admin |
 | 409 | `ultimo_admin` | Rebaixar ou desativar deixaria o sistema sem admin ativo |
+| 409 | `admin_tem_tudo` | Módulos para quem é (ou continua) admin: "O admin já vê tudo." |
 | 409 | `ja_tem_senha` | Reenviar convite para quem já criou a senha: mandar o link de nova senha |
 | 409 | `convite_pendente` | Link de nova senha para quem ainda não criou a senha: reenviar o convite |
 | 409 | `usuario_inativo` | Convite ou link de nova senha para usuário desativado (o link não valeria): ativar antes |
@@ -107,23 +108,58 @@ A fila do tablet reenvia quando a rede falha. Para o reenvio ser seguro:
 
 ## Rotas
 
-Papéis: **A** = admin, **E** = escritório (admin e equipe), **T** = tablet. A
-equipe vê só Relatórios e Clientes; o admin vê tudo. Rota de admin chamada por
-alguém da equipe: `403`. O papel é lido a cada requisição (vale na hora). Corpo
-em JSON salvo indicação.
+Papéis: **A** = só o admin; **E** = todo o escritório (admin e equipe, com
+ou sem módulo); **M:`<módulo>`** = o admin e quem da equipe tem o módulo
+marcado na tela Usuários (seção **Módulos do escritório**, logo abaixo);
+**T** = tablet. Papel sem acesso: `403`. O papel e os módulos são lidos a
+cada requisição (vale na hora, sem novo login). Corpo em JSON salvo
+indicação.
+
+### Módulos do escritório
+
+O admin vê e muda tudo. Cada pessoa da equipe vê e usa só os módulos que o
+admin marcou na tela Usuários. O padrão, para quem já existia e para quem é
+cadastrado, é `relatorios` e `clientes`. **Usuários** não é módulo: fica só
+com o admin, para ninguém conseguir se dar mais acesso.
+
+| Chave | Na tela | Rotas que exigem o módulo |
+|---|---|---|
+| `relatorios` | Relatórios | `GET /api/relatorios`, `GET /api/relatorios/:id`, `GET /api/relatorios/contagem`, `GET /api/fotos/:id`, `GET /api/equipamentos/:id/historico`, `POST /api/relatorios/:id/status`, `POST /api/relatorios/:id/reabrir` |
+| `clientes` | Clientes | `POST /api/clientes`, `PATCH /api/clientes/:id`, `POST /api/equipamentos`, `PATCH /api/equipamentos/:id` |
+| `tecnicos` | Técnicos | `POST /api/tecnicos`, `PATCH /api/tecnicos/:id` |
+| `tipos` | Tipos e checklists | `GET /api/tipos/:id`, `POST /api/tipos`, `PATCH /api/tipos/:id`, `POST /api/tipos/:id/itens`, `PATCH /api/itens/:id`, `PUT /api/tipos/:id/ordem` |
+| `tablets` | Tablets | `GET /api/tablets`, `POST /api/tablets/codigo`, `PATCH /api/tablets/:id`, `POST /api/tablets/:id/revogar` |
+| `site` | Site | `GET /api/site/admin`, `PUT /api/site/admin`, `POST /api/site/fotos`, `GET /api/site/versoes`, `POST /api/site/versoes/:id/restaurar` |
+
+- **Listas comuns** (todo o escritório, com ou sem módulo, porque várias
+  telas usam os nomes): `GET /api/clientes`, `GET /api/clientes/:id`,
+  `GET /api/equipamentos`, `GET /api/equipamentos/:id`, `GET /api/tecnicos`
+  e `GET /api/tipos`. A sessão, o logout e o "sair de todos" também ficam
+  com todo o escritório. O módulo controla a tela e as ações dele.
+- No servidor, cada módulo vira o papel `mod:<chave>` da sessão (o admin
+  tem todos), e as rotas da tabela exigem esse papel. As que o tablet
+  também usa continuam aceitando o tablet, que não tem módulos.
+- A sessão do escritório (login, senha criada pelo link e `GET
+  /api/sessao`) traz `modulos`: a lista de chaves, na ordem da tabela (o
+  admin, todas). A tela usa isso só para o menu e para a tela inicial;
+  quem barra é o servidor.
+- Quem muda é o admin, por `PATCH /api/usuarios/:id` com `modulos` (tabela
+  de usuários, abaixo). Módulos para quem é (ou vai continuar) admin:
+  `409 admin_tem_tudo`. Quem vira admin ganha tudo; quem volta para a
+  equipe volta aos módulos que estavam gravados.
 
 ### Sessão
 
 | Rota | Papel | Corpo | Resposta |
 |---|---|---|---|
-| `POST /api/escritorio/login` | público | `{ email, senha, manter? }` (`manter: true`: 30 dias) | `200 { papel: "escritorio", nome, admin }` + cookie · `401` · `429` |
+| `POST /api/escritorio/login` | público | `{ email, senha, manter? }` (`manter: true`: 30 dias) | `200 { papel: "escritorio", nome, admin, modulos }` (a mesma sessão de `GET /api/sessao`) + cookie · `401` · `429` |
 | `POST /api/escritorio/logout` | E | — | `{ ok: true }`; apaga o cookie (os dois nomes) e manda `Clear-Site-Data: "cache"` |
 | `POST /api/escritorio/sair-de-todos` | E | — | `{ ok: true }`; apaga todas as sessões de escritório da pessoa, inclusive a atual (as dos tablets e as de outras pessoas ficam), apaga o cookie (os dois nomes) e manda `Clear-Site-Data: "cache"` |
 | `POST /api/tablets/ativar` | público | `{ codigo }` (6 dígitos) | `201 { papel: "tablet", nome }` + cookie · `400` · `429` |
-| `GET /api/sessao` | E, T | — | escritório: `{ papel: "escritorio", nome, admin }` (`admin`: `true` ou `false`); tablet: `{ papel: "tablet", nome, permissoes }` (`permissoes`: `{ cadastrar_clientes, cadastrar_equipamentos, ver_historico }`, todos `true` ou `false`) |
+| `GET /api/sessao` | E, T | — | escritório: `{ papel: "escritorio", nome, admin, modulos }` (`admin`: `true` ou `false`; `modulos`: as chaves liberadas, na ordem de **Módulos do escritório**, e todas para o admin); tablet: `{ papel: "tablet", nome, permissoes }` (`permissoes`: `{ cadastrar_clientes, cadastrar_equipamentos, ver_historico }`, todos `true` ou `false`) |
 | `POST /api/escritorio/esqueci` | público | `{ email }` | sempre `200 { ok: true }`, com ou sem cadastro · `400` (sem `email`) · `429` |
 | `POST /api/escritorio/senha/consultar` | público | `{ token }` | `200 { nome, finalidade }` (`convite` ou `redefinicao`) · `404 link_invalido` |
-| `POST /api/escritorio/senha` | público | `{ token, senha, manter? }` (senha: a regra de **Senha**, mais abaixo) | a mesma resposta e o mesmo cookie do login: `200 { papel: "escritorio", nome, admin }` · `400 campos.senha` · `404 link_invalido` · `429` |
+| `POST /api/escritorio/senha` | público | `{ token, senha, manter? }` (senha: a regra de **Senha**, mais abaixo) | a mesma resposta e o mesmo cookie do login: `200 { papel: "escritorio", nome, admin, modulos }` · `400 campos.senha` · `404 link_invalido` · `429` |
 
 #### Senha por e-mail
 
@@ -174,19 +210,25 @@ em JSON salvo indicação.
   texto do convite (72 horas); o link de nova senha mandado pelo admin usa o
   mesmo texto do "Esqueci minha senha" (1 hora).
 
-### Tablets e usuários (só admin)
+### Tablets e usuários
 
-| Rota | Corpo | Resposta |
-|---|---|---|
-| `POST /api/tablets/codigo` | `{ nome }` (nome que o tablet vai ter) | `201 { codigo, expira_em }` (10 min, uso único) |
-| `GET /api/tablets` | — | `[{ id, nome, criado_em, ultimo_uso_em, revogado_em, permissoes }]` |
-| `PATCH /api/tablets/:id` | `{ cadastrar_clientes?, cadastrar_equipamentos?, ver_historico? }` (só booleanos, parcial) | `{ id, nome, permissoes }` · `400` (corpo vazio, chave desconhecida ou valor que não é booleano) · `404` · `409 tablet_revogado` |
-| `POST /api/tablets/:id/revogar` | — | `{ ok: true }` |
-| `GET /api/usuarios` | — | `[{ id, nome, email, ativo, papel, convite_pendente }]` (`papel`: `admin` ou `equipe`; `convite_pendente`: `true` enquanto a pessoa não criou a senha pelo convite) |
-| `POST /api/usuarios` | `{ nome, email, papel? }` (**sem senha**; sem `papel`, nasce `equipe`) | `201 { id, nome, email, ativo, papel, convite_pendente: true, convite: { link, email_enviado } }`: a pessoa nasce sem senha, e o convite (72 h) sai por e-mail · `400 campos.senha` ("a pessoa cria a própria senha pelo convite") se vier `senha` · `400 campos.email` ou `campos.papel` · `409 email_em_uso`. Se gravar o link falhar, `500`, e a pessoa fica cadastrada com o convite pendente (reenviar) |
-| `POST /api/usuarios/:id/convite` | — | `200 { link, email_enviado }`: convite novo (72 h), e o anterior deixa de valer · `404` · `409 ja_tem_senha` · `409 usuario_inativo` |
-| `POST /api/usuarios/:id/link-senha` | — | `200 { link, email_enviado }`: link de nova senha (1 h), e o anterior deixa de valer; a senha de hoje vale até o link ser usado · `404` · `409 convite_pendente` · `409 usuario_inativo` |
-| `PATCH /api/usuarios/:id` | `{ nome?, senha?, ativo?, papel? }` (`papel`: `admin` ou `equipe`) | usuário (com `convite_pendente`) · `400 campos.senha` · `409 proprio_usuario` (desativar a si mesmo ou tirar o próprio admin) · `409 ultimo_admin`. Trocar senha ou desativar derruba as outras sessões dele; trocar senha, desativar ou reativar derruba os links pendentes dele. A tela Usuários não troca mais a senha (manda o link de nova senha), mas a API continua aceitando |
+| Rota | Papel | Corpo | Resposta |
+|---|---|---|---|
+| `POST /api/tablets/codigo` | M:`tablets` | `{ nome }` (nome que o tablet vai ter) | `201 { codigo, expira_em }` (10 min, uso único) |
+| `GET /api/tablets` | M:`tablets` | — | `[{ id, nome, criado_em, ultimo_uso_em, revogado_em, permissoes }]` |
+| `PATCH /api/tablets/:id` | M:`tablets` | `{ cadastrar_clientes?, cadastrar_equipamentos?, ver_historico? }` (só booleanos, parcial) | `{ id, nome, permissoes }` · `400` (corpo vazio, chave desconhecida ou valor que não é booleano) · `404` · `409 tablet_revogado` |
+| `POST /api/tablets/:id/revogar` | M:`tablets` | — | `{ ok: true }` |
+| `GET /api/usuarios` | A | — | `[usuário]` |
+| `POST /api/usuarios` | A | `{ nome, email, papel? }` (**sem senha**; sem `papel`, nasce `equipe`, com o padrão de módulos) | `201` usuário, com `convite_pendente: true` e `convite: { link, email_enviado }`: a pessoa nasce sem senha, e o convite (72 h) sai por e-mail · `400 campos.senha` ("a pessoa cria a própria senha pelo convite") se vier `senha` · `400 campos.email` ou `campos.papel` · `409 email_em_uso`. Se gravar o link falhar, `500`, e a pessoa fica cadastrada com o convite pendente (reenviar) |
+| `POST /api/usuarios/:id/convite` | A | — | `200 { link, email_enviado }`: convite novo (72 h), e o anterior deixa de valer · `404` · `409 ja_tem_senha` · `409 usuario_inativo` |
+| `POST /api/usuarios/:id/link-senha` | A | — | `200 { link, email_enviado }`: link de nova senha (1 h), e o anterior deixa de valer; a senha de hoje vale até o link ser usado · `404` · `409 convite_pendente` · `409 usuario_inativo` |
+| `PATCH /api/usuarios/:id` | A | `{ nome?, senha?, ativo?, papel?, modulos? }` (`papel`: `admin` ou `equipe`; `modulos`: lista de chaves, que pode ser vazia, sozinha ou junto com os outros campos) | usuário · `400 campos.senha` · `400 campos.modulos` ("módulo desconhecido": chave que não existe, ou `modulos` que não é lista) · `409 proprio_usuario` (desativar a si mesmo ou tirar o próprio admin) · `409 ultimo_admin` · `409 admin_tem_tudo` (`modulos` para quem é admin e continua admin depois do pedido; o pedido inteiro é recusado). Trocar senha ou desativar derruba as outras sessões dele; trocar senha, desativar ou reativar derruba os links pendentes dele. A tela Usuários não troca mais a senha (manda o link de nova senha), mas a API continua aceitando |
+
+- **usuário**: `{ id, nome, email, ativo, papel, modulos, convite_pendente }`.
+  `papel` é `admin` ou `equipe`; `modulos`, as chaves liberadas, na ordem de
+  **Módulos do escritório** (o admin, todas; quem volta para a equipe, as
+  que estavam gravadas); `convite_pendente` é `true` enquanto a pessoa não
+  criou a senha pelo convite.
 
 **Senha** (no link de criar senha e na troca pelo admin): de 10 a 200 caracteres (senão, `campos.senha`:
 "mínimo de 10 caracteres") e difícil de adivinhar. Em minúsculas e sem
@@ -200,7 +242,8 @@ e-mail, palavras como senha e sequências como 123456". Acima de 200 caracteres,
 
 O admin liga e desliga, por tablet, três permissões (padrão: tudo liberado), na
 tela Tablets. O servidor lê a permissão a cada requisição: vale na hora, sem
-ativar o tablet de novo. Sessão do escritório não é afetada.
+ativar o tablet de novo. Sessão do escritório não é afetada (ela segue os
+**Módulos do escritório**).
 
 | Chave | Barra quando desligada |
 |---|---|
@@ -217,31 +260,31 @@ ativar o tablet de novo. Sessão do escritório não é afetada.
 - No reenvio da fila (`POST` de relatório, peça, hora ou foto com um `id_local`
   já gravado), o tablet sem `ver_historico` recebe só `{ id, status }` quando
   o relatório já não está em andamento.
-- `PATCH` de cliente e de equipamento é só do escritório; o tablet recebe `403`.
+- `PATCH` de cliente e de equipamento é só do escritório (módulo `clientes`); o tablet recebe `403`.
 
 ### Cadastros
 
 | Rota | Papel | Corpo / query | Resposta |
 |---|---|---|---|
 | `GET /api/tecnicos` | E, T | — | `[{ id, nome, ativo }]` (o tablet só recebe os ativos) |
-| `POST /api/tecnicos` | A | `{ nome }` | `201` técnico |
-| `PATCH /api/tecnicos/:id` | A | `{ nome?, ativo? }` | técnico |
+| `POST /api/tecnicos` | M:`tecnicos` | `{ nome }` | `201` técnico |
+| `PATCH /api/tecnicos/:id` | M:`tecnicos` | `{ nome?, ativo? }` | técnico |
 | `GET /api/clientes` | E, T | `?q=` (nome, CNPJ ou cidade) `&pagina=` | `{ clientes: [cliente], total, pagina, por_pagina: 50 }` |
 | `GET /api/clientes/:id` | E, T | — | cliente |
-| `POST /api/clientes` | E, T (permissão `cadastrar_clientes`) | `{ nome, cnpj?, cidade?, contato? }` | `201` cliente |
-| `PATCH /api/clientes/:id` | E | os mesmos, parciais | cliente |
+| `POST /api/clientes` | M:`clientes`, T (permissão `cadastrar_clientes`) | `{ nome, cnpj?, cidade?, contato? }` | `201` cliente |
+| `PATCH /api/clientes/:id` | M:`clientes` | os mesmos, parciais | cliente |
 | `GET /api/equipamentos` | E, T | `?cliente_id=` (obrigatório) | `[equipamento]` |
 | `GET /api/equipamentos/:id` | E, T | — | equipamento |
-| `GET /api/equipamentos/:id/historico` | E, T (permissão `ver_historico`) | — | `[{ id, numero_os, status, defeito_relatado, criado_em, enviado_em }]`, do mais novo |
-| `POST /api/equipamentos` | E, T (permissão `cadastrar_equipamentos`) | `{ cliente_id, tipo_id, fabricante?, modelo?, numero_serie?, tag?, observacoes? }` | `201` equipamento |
-| `PATCH /api/equipamentos/:id` | E | os mesmos menos `cliente_id`, parciais | equipamento |
+| `GET /api/equipamentos/:id/historico` | M:`relatorios`, T (permissão `ver_historico`) | — | `[{ id, numero_os, status, defeito_relatado, criado_em, enviado_em }]`, do mais novo |
+| `POST /api/equipamentos` | M:`clientes`, T (permissão `cadastrar_equipamentos`) | `{ cliente_id, tipo_id, fabricante?, modelo?, numero_serie?, tag?, observacoes? }` | `201` equipamento |
+| `PATCH /api/equipamentos/:id` | M:`clientes` | os mesmos menos `cliente_id`, parciais | equipamento |
 | `GET /api/tipos` | E, T | — | `[{ id, nome, ativo, criado_em }]` (o tablet só recebe os ativos) |
-| `GET /api/tipos/:id` | A | — | tipo + `itens: [item de checklist]` |
-| `POST /api/tipos` | A | `{ nome }` | `201` tipo · `409 nome_em_uso` |
-| `PATCH /api/tipos/:id` | A | `{ nome?, ativo? }` | tipo · `409 nome_em_uso` |
-| `POST /api/tipos/:id/itens` | A | `{ secao, rotulo, formato, unidade?, referencia? }` | `201` item de checklist |
-| `PATCH /api/itens/:id` | A | os mesmos + `ativo?`, parciais | item de checklist |
-| `PUT /api/tipos/:id/ordem` | A | `{ ids: [...] }` (todos os itens do tipo, na ordem nova) | tipo com itens |
+| `GET /api/tipos/:id` | M:`tipos` | — | tipo + `itens: [item de checklist]` |
+| `POST /api/tipos` | M:`tipos` | `{ nome }` | `201` tipo · `409 nome_em_uso` |
+| `PATCH /api/tipos/:id` | M:`tipos` | `{ nome?, ativo? }` | tipo · `409 nome_em_uso` |
+| `POST /api/tipos/:id/itens` | M:`tipos` | `{ secao, rotulo, formato, unidade?, referencia? }` | `201` item de checklist |
+| `PATCH /api/itens/:id` | M:`tipos` | os mesmos + `ativo?`, parciais | item de checklist |
+| `PUT /api/tipos/:id/ordem` | M:`tipos` | `{ ids: [...] }` (todos os itens do tipo, na ordem nova) | tipo com itens |
 
 - **cliente**: `{ id, nome, cnpj, cidade, contato, criado_em, atualizado_em }`
 - **equipamento**: `{ id, cliente_id, cliente_nome, tipo_id, tipo_nome, fabricante, modelo, numero_serie, tag, observacoes, criado_em, atualizado_em }`
@@ -255,10 +298,10 @@ Nada é apagado: técnicos, tipos e itens de checklist são desativados.
 
 | Rota | Papel | Corpo / query | Resposta |
 |---|---|---|---|
-| `GET /api/relatorios` | E, T | filtros abaixo | `{ relatorios: [resumo], total, pagina, por_pagina: 50 }`, da alteração mais recente para a mais antiga |
-| `GET /api/relatorios/contagem` | E | — | `{ nao_vistos }` (enviados que o escritório ainda não abriu) |
+| `GET /api/relatorios` | M:`relatorios`, T | filtros abaixo | `{ relatorios: [resumo], total, pagina, por_pagina: 50 }`, da alteração mais recente para a mais antiga |
+| `GET /api/relatorios/contagem` | M:`relatorios` | — | `{ nao_vistos }` (enviados que o escritório ainda não abriu) |
 | `POST /api/relatorios` | T | `{ equipamento_id, numero_os, defeito_relatado?, id_local? }` | `201` relatório completo (`200` no reenvio) |
-| `GET /api/relatorios/:id` | E, T | — | relatório completo. O escritório abrir um relatório enviado marca `visto_escritorio_em` |
+| `GET /api/relatorios/:id` | M:`relatorios`, T | — | relatório completo. O escritório abrir um relatório enviado marca `visto_escritorio_em` |
 | `PATCH /api/relatorios/:id` | T | `{ numero_os?, defeito_relatado?, observacoes? }` | `{ ok: true }` · `409 nao_editavel` |
 
 Filtros da lista (todos opcionais, combináveis): `status`, `cliente_id`,
@@ -308,7 +351,7 @@ alteração marca o relatório com o técnico e a hora (`atualizado_por`/`atuali
 | Rota | Papel | Corpo | Resposta |
 |---|---|---|---|
 | `POST /api/relatorios/:id/fotos` | T | `multipart/form-data`: `arquivo`, `etapa`, `legenda?`, `id_local?` | `201` foto (`200` no reenvio) · `409 limite_fotos` · `413` · `415` |
-| `GET /api/fotos/:id` | E, T (permissão `ver_historico` se o relatório não está em andamento) | — | a imagem, com `ETag`; `304` sem corpo se o `If-None-Match` bater. Escritório: `Cache-Control: private, no-cache` (o navegador guarda, mas confere a cada uso; depois de sair, recebe `401`). Tablet: `private, max-age=86400` (aparelho da empresa, às vezes sem rede) |
+| `GET /api/fotos/:id` | M:`relatorios`, T (permissão `ver_historico` se o relatório não está em andamento) | — | a imagem, com `ETag`; `304` sem corpo se o `If-None-Match` bater. Escritório: `Cache-Control: private, no-cache` (o navegador guarda, mas confere a cada uso; depois de sair, recebe `401`). Tablet: `private, max-age=86400` (aparelho da empresa, às vezes sem rede) |
 | `PATCH /api/fotos/:id` | T | `{ etapa?, legenda? }` | foto |
 | `DELETE /api/fotos/:id` | T | — | `{ ok: true }` |
 
@@ -323,8 +366,8 @@ alteração marca o relatório com o técnico e a hora (`atualizado_por`/`atuali
 | Rota | Papel | Corpo | Resposta |
 |---|---|---|---|
 | `POST /api/relatorios/:id/enviar` | T | — | `{ ok: true, status: "enviado" }` · `422 incompleto` · `409 nao_editavel` |
-| `POST /api/relatorios/:id/status` | E | `{ status: "recebido" \| "orcado" }` | `{ ok: true, status }` · `409 transicao_invalida` |
-| `POST /api/relatorios/:id/reabrir` | E | — | `{ ok: true, status: "em_andamento" }` · `409 transicao_invalida` |
+| `POST /api/relatorios/:id/status` | M:`relatorios` | `{ status: "recebido" \| "orcado" }` | `{ ok: true, status }` · `409 transicao_invalida` |
+| `POST /api/relatorios/:id/reabrir` | M:`relatorios` | — | `{ ok: true, status: "em_andamento" }` · `409 transicao_invalida` |
 
 Para enviar, `numero_os` e **todos** os itens precisam estar respondidos:
 `estado` com valor; `medida` com número **ou** observação; `texto` não vazio.
@@ -343,11 +386,11 @@ leitura, o `content.json` antigo (do Render) é importado sozinho.
 | Rota | Papel | Corpo | Resposta |
 |---|---|---|---|
 | `GET /api/site/conteudo` | público | — | `{ contato, apresentacao, servicos }`, com `ETag` da versão e `Cache-Control: no-cache`; `304` se o `If-None-Match` bater |
-| `GET /api/site/admin` | A | — | a versão no ar: `{ id, conteudo, origem, salvo_em, salvo_por_nome }` |
-| `PUT /api/site/admin` | A | `{ base, conteudo }` (`base`: o `id` que a tela carregou) | a versão nova, no mesmo formato · `400` (`campos.email`, `campos.base` ou `campos.conteudo`) · `409 site_alterado` |
-| `POST /api/site/fotos` | A | multipart, campo `foto` (até 5 MB) | `201 { url: "/fotos/<arquivo>" }` · `400` · `413` · `415` |
-| `GET /api/site/versoes` | A | — | `[{ id, origem, salvo_em, salvo_por_nome, mudancas }]`, da mais nova; `mudancas`: `["Contato", "Apresentação", "Serviço 3"]` |
-| `POST /api/site/versoes/:id/restaurar` | A | `{ base }` | a versão nova, cópia da escolhida (`origem: "restauracao"`) · `404` · `409 site_alterado` |
+| `GET /api/site/admin` | M:`site` | — | a versão no ar: `{ id, conteudo, origem, salvo_em, salvo_por_nome }` |
+| `PUT /api/site/admin` | M:`site` | `{ base, conteudo }` (`base`: o `id` que a tela carregou) | a versão nova, no mesmo formato · `400` (`campos.email`, `campos.base` ou `campos.conteudo`) · `409 site_alterado` |
+| `POST /api/site/fotos` | M:`site` | multipart, campo `foto` (até 5 MB) | `201 { url: "/fotos/<arquivo>" }` · `400` · `413` · `415` |
+| `GET /api/site/versoes` | M:`site` | — | `[{ id, origem, salvo_em, salvo_por_nome, mudancas }]`, da mais nova; `mudancas`: `["Contato", "Apresentação", "Serviço 3"]` |
+| `POST /api/site/versoes/:id/restaurar` | M:`site` | `{ base }` | a versão nova, cópia da escolhida (`origem: "restauracao"`) · `404` · `409 site_alterado` |
 
 - **conteudo**: `{ contato: { whatsappRotulo, whatsappNumero, email, linkedin }, apresentacao: [foto], servicos: { "1": [foto], …, "6": [foto] }, textos: {} }`
 - **foto**: `{ url: "/fotos/<arquivo>", legenda, posicao }`. `posicao` é o enquadramento (`"50% 50%"`, de `0%` a `100%` nos dois eixos).

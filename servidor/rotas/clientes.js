@@ -1,7 +1,8 @@
 /**
- * rotas/clientes.js | Clientes da ATRA SEVEN. O escritório
- * cadastra e edita; o tablet só cadastra, se o admin deixar (o galpão abre
- * relatórios de clientes novos).
+ * rotas/clientes.js | Clientes da ATRA SEVEN. Todo o escritório vê a
+ * lista (outras telas usam os nomes); quem tem o módulo Clientes cadastra e
+ * edita; o tablet só cadastra, se o admin deixar (o galpão abre relatórios
+ * de clientes novos).
  */
 import { json, lerJson, agoraIso } from "../http.js";
 import { textos, idDaRota, exigirAlgo, pagina } from "../validar.js";
@@ -36,7 +37,7 @@ export function registrar(add) {
 
   add("GET", "/api/clientes/:id", ["escritorio", "tablet"], async ({ env, params }) => json(await buscar(env, idDaRota(params.id))));
 
-  add("POST", "/api/clientes", ["escritorio", "tablet"], async ({ request, env, sessao }) => {
+  add("POST", "/api/clientes", ["mod:clientes", "tablet"], async ({ request, env, sessao }) => {
     exigirPermissao(sessao, "cadastrar_clientes");
     const v = textos(await lerJson(request), REGRAS);
     const agora = agoraIso();
@@ -46,7 +47,7 @@ export function registrar(add) {
     return json(novo, 201);
   });
 
-  add("PATCH", "/api/clientes/:id", ["escritorio"], async ({ request, env, params }) => {
+  add("PATCH", "/api/clientes/:id", ["mod:clientes"], async ({ request, env, params }) => {
     const id = idDaRota(params.id);
     await buscar(env, id);
     const valores = exigirAlgo(textos(await lerJson(request), REGRAS, { parcial: true }));

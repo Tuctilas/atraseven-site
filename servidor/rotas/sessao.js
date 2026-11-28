@@ -7,6 +7,7 @@ import { texto } from "../validar.js";
 import { conferirSenha, derivar } from "../cripto.js";
 import { criarSessao, cookieSessao, encerrarSessao, encerrarSessoesDoUsuario, COOKIE_APAGAR, COOKIE_ANTIGO_APAGAR } from "../sessao.js";
 import { registrarTentativa, desfazerTentativa, limparTentativas, limparVencidosSemFalhar } from "../limites.js";
+import { modulosDoUsuario } from "../modulos.js";
 
 const QUINZE_MIN = 15 * 60 * 1000;
 const MAX_FALHAS = 5;
@@ -44,7 +45,7 @@ export function registrar(add) {
     if ((await registrarTentativa(env, chaveEmail, QUINZE_MIN, MAX_FALHAS)) > MAX_FALHAS) throw muitasTentativas();
 
     const usuario = await env.DB.prepare(
-      "SELECT id, nome, senha_hash, senha_salt, papel FROM usuarios_escritorio WHERE email = ? AND ativo = 1"
+      "SELECT id, nome, senha_hash, senha_salt, papel, modulos FROM usuarios_escritorio WHERE email = ? AND ativo = 1"
     ).bind(email).first();
 
     // Convite ainda não aceito (senha vazia) conta como senha errada.
@@ -61,7 +62,8 @@ export function registrar(add) {
     const lembrar = dados.manter === true;
     const token = await criarSessao(env, "escritorio", usuario.id, { lembrar });
     await limparVencidosSemFalhar(env);
-    return json({ papel: "escritorio", nome: usuario.nome, admin: usuario.papel === "admin" }, 200, {
+    // A mesma resposta de GET /api/sessao: o menu já abre com os módulos certos.
+    return json({ papel: "escritorio", nome: usuario.nome, admin: usuario.papel === "admin", modulos: modulosDoUsuario(usuario.papel, usuario.modulos) }, 200, {
       "Set-Cookie": cookieSessao(token, "escritorio", lembrar),
     });
   });
@@ -77,12 +79,13 @@ export function registrar(add) {
     return respostaDeSaida();
   });
 
-  // papel diz qual app abrir (escritório ou tablet); admin, quais seções do escritório.
+  // papel diz qual app abrir (escritório ou tablet); admin e modulos, quais
+  // seções do escritório aparecem (o admin tem todos os módulos).
   add("GET", "/api/sessao", ["escritorio", "tablet"], async ({ sessao }) =>
     json(
       sessao.tipo === "tablet"
         ? { papel: "tablet", nome: sessao.nome, permissoes: sessao.permissoes }
-        : { papel: "escritorio", nome: sessao.nome, admin: sessao.papeis.includes("admin") }
+        : { papel: "escritorio", nome: sessao.nome, admin: sessao.papeis.includes("admin"), modulos: sessao.modulos }
     )
   );
 }

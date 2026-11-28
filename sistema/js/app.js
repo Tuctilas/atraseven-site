@@ -18,6 +18,7 @@ import { definirPermissoes } from "./permissoes.js";
 import { TelaEntrar } from "./escritorio/entrar.js";
 import { TelaEsqueci, TelaCriarSenha } from "./escritorio/senha.js";
 import { lerRotaEscritorio } from "./escritorio/rotas.js";
+import { enderecoInicial } from "./escritorio/regras.js";
 import { AppEscritorio } from "./escritorio/app.js";
 
 const AVISO_PERDA = {
@@ -126,8 +127,9 @@ function App() {
       aoEntrar=${(s) => {
         entrou(s);
         // replace, e não irPara: o endereço com o token sai do histórico, e o
-        // Voltar não abre de novo o link que acabou de ser usado.
-        location.replace("#/relatorios");
+        // Voltar não abre de novo o link que acabou de ser usado. Vai para a
+        // tela inicial da pessoa (Relatórios, se estiver liberado).
+        location.replace(enderecoInicial(s));
       }}
     />`;
   }
@@ -139,7 +141,7 @@ function App() {
       aviso=${perdeuSessao === "escritorio" ? AVISO_PERDA.escritorio : avisoEntrada}
       aoEntrar=${(s) => {
         entrou(s);
-        if (location.hash.startsWith("#/entrar")) irPara("#/relatorios");
+        if (location.hash.startsWith("#/entrar")) irPara(enderecoInicial(s));
       }}
     />`;
   }

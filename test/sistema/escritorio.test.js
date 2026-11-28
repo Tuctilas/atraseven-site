@@ -9,11 +9,20 @@ import {
   textoEvento,
   resumoEstados,
   podeAbrir,
+  telaInicial,
+  enderecoInicial,
+  MODULOS,
+  alternarModulo,
   situacaoDoUsuario,
   botaoDeLink,
   textosDoLink,
   avisoDeTroca,
 } from "../../sistema/js/escritorio/regras.js";
+import { MODULOS as MODULOS_DO_SERVIDOR } from "../../servidor/modulos.js";
+
+const TODOS = ["relatorios", "clientes", "tecnicos", "tipos", "tablets", "site"];
+const equipe = (modulos) => ({ admin: false, modulos });
+const ADMIN = { admin: true, modulos: TODOS };
 
 describe("rotas do escritório", () => {
   it("lista de relatórios com filtros vindos do endereço", () => {
@@ -141,14 +150,76 @@ describe("regras do escritório", () => {
     expect(avisoDeTroca("Bia", "Bia")).toBeNull();
   });
 
-  it("a equipe só abre Relatórios e Clientes; o admin abre tudo", () => {
+  it("com o padrão (Relatórios e Clientes), a equipe abre o mesmo de antes; o admin abre tudo", () => {
+    const padrao = equipe(["relatorios", "clientes"]);
     for (const nome of ["relatorios", "relatorio", "clientes", "cliente", "equipamento", "entrar", "esqueci", "senha"]) {
-      expect(podeAbrir(nome, false)).toBe(true);
+      expect(podeAbrir(nome, padrao)).toBe(true);
     }
     for (const nome of ["tecnicos", "tipos", "tipo", "tablets", "usuarios", "site"]) {
-      expect(podeAbrir(nome, false)).toBe(false);
-      expect(podeAbrir(nome, undefined)).toBe(false);
-      expect(podeAbrir(nome, true)).toBe(true);
+      expect(podeAbrir(nome, padrao)).toBe(false);
+      expect(podeAbrir(nome, ADMIN)).toBe(true);
     }
+  });
+
+  it("cada tela pede o módulo dela (as telas de detalhe contam junto); Usuários é só do admin", () => {
+    const telas = {
+      relatorios: ["relatorios", "relatorio"],
+      clientes: ["clientes", "cliente", "equipamento"],
+      tecnicos: ["tecnicos"],
+      tipos: ["tipos", "tipo"],
+      tablets: ["tablets"],
+      site: ["site"],
+    };
+    for (const [modulo, nomes] of Object.entries(telas)) {
+      for (const nome of nomes) {
+        expect(podeAbrir(nome, equipe([modulo])), `${nome} com [${modulo}]`).toBe(true);
+        expect(podeAbrir(nome, equipe(TODOS.filter((c) => c !== modulo))), `${nome} sem ${modulo}`).toBe(false);
+      }
+    }
+    // Usuários (onde se libera o quê): nem com todos os módulos.
+    expect(podeAbrir("usuarios", equipe(TODOS))).toBe(false);
+    expect(podeAbrir("usuarios", ADMIN)).toBe(true);
+    // Uma tela que o mapa não conhece fica só com o admin.
+    expect(podeAbrir("qualquer", equipe(TODOS))).toBe(false);
+    expect(podeAbrir("qualquer", ADMIN)).toBe(true);
+  });
+
+  it("sem módulos (ou sem sessão), só as telas de entrada e de senha", () => {
+    for (const sessao of [equipe([]), { admin: false }, {}, null, undefined]) {
+      for (const nome of ["relatorios", "clientes", "tecnicos", "tipos", "tablets", "usuarios", "site"]) expect(podeAbrir(nome, sessao)).toBe(false);
+      for (const nome of ["entrar", "esqueci", "senha"]) expect(podeAbrir(nome, sessao)).toBe(true);
+    }
+  });
+
+  it("a tela inicial é Relatórios, se estiver liberado; senão, o primeiro módulo liberado (nenhum: null)", () => {
+    expect(telaInicial(ADMIN)).toBe("relatorios");
+    expect(telaInicial(equipe(["relatorios", "clientes"]))).toBe("relatorios");
+    expect(telaInicial(equipe(["site", "clientes"]))).toBe("clientes");
+    expect(telaInicial(equipe(["tablets", "tipos"]))).toBe("tipos");
+    expect(telaInicial(equipe(["site"]))).toBe("site");
+    expect(telaInicial(equipe([]))).toBeNull();
+    expect(telaInicial({ admin: false })).toBeNull();
+  });
+
+  it("depois do login, o app vai para a tela inicial (sem nada liberado, para o endereço de Relatórios, que mostra o aviso)", () => {
+    expect(enderecoInicial(ADMIN)).toBe("#/relatorios");
+    expect(enderecoInicial(equipe(["relatorios", "clientes"]))).toBe("#/relatorios");
+    expect(enderecoInicial(equipe(["clientes", "site"]))).toBe("#/clientes");
+    expect(enderecoInicial(equipe(["site"]))).toBe("#/site");
+    expect(enderecoInicial(equipe([]))).toBe("#/relatorios");
+  });
+
+  it("tela Usuários: os seis módulos são os mesmos do servidor, com os mesmos rótulos", () => {
+    expect(MODULOS).toEqual(MODULOS_DO_SERVIDOR);
+    expect(MODULOS.map((m) => m.chave)).toEqual(TODOS);
+  });
+
+  it("tela Usuários: marcar ou desmarcar uma caixa muda a lista, sem repetir e na ordem dos módulos", () => {
+    expect(alternarModulo(["relatorios", "clientes"], "site", true)).toEqual(["relatorios", "clientes", "site"]);
+    expect(alternarModulo(["relatorios", "clientes"], "relatorios", false)).toEqual(["clientes"]);
+    expect(alternarModulo(["site"], "relatorios", true)).toEqual(["relatorios", "site"]);
+    expect(alternarModulo(["site"], "site", true)).toEqual(["site"]);
+    expect(alternarModulo(["tipos"], "tipos", false)).toEqual([]);
+    expect(alternarModulo([], "clientes", false)).toEqual([]);
   });
 });

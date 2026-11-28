@@ -7,6 +7,7 @@
 import { gerarToken, sha256Hex } from "./cripto.js";
 import { agoraIso, daquiA } from "./http.js";
 import { permissoesDaLinha } from "./permissoes-tablet.js";
+import { modulosDoUsuario } from "./modulos.js";
 
 /**
  * Com o prefixo __Host-, o navegador só aceita o cookie gravado pelo próprio
@@ -54,12 +55,15 @@ export const COOKIE_ANTIGO_APAGAR = apagar(NOME_COOKIE_ANTIGO);
 
 /**
  * Papéis de uma sessão, conferidos contra os papéis de cada rota: tablet →
- * ["tablet"]; equipe do escritório → ["escritorio"]; admin →
- * ["escritorio", "admin"] (o admin também passa nas rotas do escritório).
+ * ["tablet"]; equipe do escritório → ["escritorio", "mod:<chave>" de cada
+ * módulo marcado]; admin → ["escritorio", "admin", "mod:<chave>" de todos os
+ * módulos] (o admin passa em todas as rotas do escritório).
+ * papelDoUsuario e modulosDaColuna: as colunas papel e modulos do usuário.
  */
-export function papeisDe(tipo, papelDoUsuario) {
+export function papeisDe(tipo, papelDoUsuario, modulosDaColuna = "") {
   if (tipo === "tablet") return ["tablet"];
-  return papelDoUsuario === "admin" ? ["escritorio", "admin"] : ["escritorio"];
+  const base = papelDoUsuario === "admin" ? ["escritorio", "admin"] : ["escritorio"];
+  return [...base, ...modulosDoUsuario(papelDoUsuario, modulosDaColuna).map((chave) => `mod:${chave}`)];
 }
 
 /** Token do cookie da sessão: aceita os dois nomes e prefere o novo (__Host-). */
@@ -99,7 +103,7 @@ export async function carregarSessao(env, request) {
 
   const dono =
     sessao.tipo === "escritorio"
-      ? await env.DB.prepare("SELECT nome, papel FROM usuarios_escritorio WHERE id = ? AND ativo = 1").bind(sessao.ref_id).first()
+      ? await env.DB.prepare("SELECT nome, papel, modulos FROM usuarios_escritorio WHERE id = ? AND ativo = 1").bind(sessao.ref_id).first()
       : await env.DB.prepare("SELECT nome, pode_cadastrar_clientes, pode_cadastrar_equipamentos, pode_ver_historico FROM tablets WHERE id = ? AND revogado_em IS NULL").bind(sessao.ref_id).first();
   if (!dono) return null;
 
@@ -111,9 +115,11 @@ export async function carregarSessao(env, request) {
   }
   await env.DB.batch(renovacoes);
 
-  // O papel (e as permissões do tablet) são lidos a cada requisição: mudar vale na hora.
-  const resultado = { id: sessao.id, tipo: sessao.tipo, refId: sessao.ref_id, nome: dono.nome, papeis: papeisDe(sessao.tipo, dono.papel), lembrar: sessao.lembrar === 1, token };
+  // O papel e os módulos do escritório (e as permissões do tablet) são lidos a
+  // cada requisição: mudar vale na hora, sem novo login.
+  const resultado = { id: sessao.id, tipo: sessao.tipo, refId: sessao.ref_id, nome: dono.nome, papeis: papeisDe(sessao.tipo, dono.papel, dono.modulos), lembrar: sessao.lembrar === 1, token };
   if (sessao.tipo === "tablet") resultado.permissoes = permissoesDaLinha(dono);
+  else resultado.modulos = modulosDoUsuario(dono.papel, dono.modulos);
   return resultado;
 }
 

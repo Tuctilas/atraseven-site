@@ -1,14 +1,18 @@
 /**
  * escritorio/app.js | O app do escritório (PC): menu lateral com a contagem
- * de relatórios enviados ainda não vistos, e a tela de cada rota. O menu mostra só as seções do papel da sessão (a equipe vê Relatórios e Clientes); seção de admin aberta pelo endereço mostra "Sem permissão".
+ * de relatórios enviados ainda não vistos, e a tela de cada rota. O menu
+ * mostra só o que a sessão pode abrir (o admin vê tudo; a equipe, os módulos
+ * que o admin marcou em Usuários); seção não liberada, aberta pelo endereço,
+ * mostra "Sem permissão". No endereço vazio abre a tela inicial (Relatórios,
+ * se estiver liberado, senão o primeiro módulo liberado).
  * No rodapé do menu, "Sair" e "Sair de todos os computadores" (aoSair recebe o aviso da tela de entrada).
  */
 import { html, useState, useEffect, useRef } from "../preact.js";
 import { api, eventos, avisar } from "../servicos.js";
 import { useRota } from "../componentes.js";
 import { lerRotaEscritorio } from "./rotas.js";
-import { podeAbrir } from "./regras.js";
-import { SemPermissao } from "./ui.js";
+import { podeAbrir, telaInicial, MODULOS } from "./regras.js";
+import { SemPermissao, NadaLiberado } from "./ui.js";
 import { TelaRelatorios } from "./relatorios.js";
 import { TelaRelatorioEscritorio } from "./relatorio.js";
 import { TelaClientes, TelaCliente, TelaEquipamento } from "./clientes.js";
@@ -30,17 +34,29 @@ const MENU = [
 /** Item do menu aceso para cada rota. */
 const SECAO = { relatorio: "relatorios", cliente: "clientes", equipamento: "clientes", tipo: "tipos" };
 
-function tela(rota, admin) {
-  if (!podeAbrir(rota.nome, admin)) return html`<${SemPermissao} />`;
+/**
+ * Endereço sem tela: vazio, ou a entrada e o "Esqueci minha senha" abertos
+ * com a sessão já aberta. Nele, abre a tela inicial.
+ */
+const semTela = (rota) => /^#?\/?$/.test(location.hash) || rota.nome === "entrar" || rota.nome === "esqueci";
+
+function tela(rota, sessao) {
+  if (!podeAbrir(rota.nome, sessao)) {
+    const inicial = telaInicial(sessao);
+    return html`<${SemPermissao} inicial=${MODULOS.find((m) => m.chave === inicial) ?? null} />`;
+  }
+  // Sem o módulo de relatórios, as telas de Clientes não mostram o histórico
+  // nem o atalho para os relatórios (o servidor responderia 403).
+  const verRelatorios = podeAbrir("relatorios", sessao);
   switch (rota.nome) {
     case "relatorio":
       return html`<${TelaRelatorioEscritorio} key=${rota.id} id=${rota.id} />`;
     case "clientes":
       return html`<${TelaClientes} q=${rota.q} pagina=${rota.pagina} />`;
     case "cliente":
-      return html`<${TelaCliente} key=${rota.id} id=${rota.id} />`;
+      return html`<${TelaCliente} key=${rota.id} id=${rota.id} verRelatorios=${verRelatorios} />`;
     case "equipamento":
-      return html`<${TelaEquipamento} key=${rota.id} id=${rota.id} />`;
+      return html`<${TelaEquipamento} key=${rota.id} id=${rota.id} verRelatorios=${verRelatorios} />`;
     case "tecnicos":
       return html`<${TelaTecnicos} />`;
     case "tipos":
@@ -59,7 +75,11 @@ function tela(rota, admin) {
 }
 
 export function AppEscritorio({ sessao, aoSair }) {
-  const rota = useRota(lerRotaEscritorio);
+  const rotaDoEndereco = useRota(lerRotaEscritorio);
+  // null: nenhuma parte do sistema foi liberada para esta pessoa.
+  const inicial = telaInicial(sessao);
+  const rota = inicial && semTela(rotaDoEndereco) ? lerRotaEscritorio(`#/${inicial}`) : rotaDoEndereco;
+  const verRelatorios = podeAbrir("relatorios", sessao);
   const [naoVistos, setNaoVistos] = useState(0);
   const ultimaContagem = useRef(0);
 
@@ -67,7 +87,9 @@ export function AppEscritorio({ sessao, aoSair }) {
   // "contagem"). De minuto em minuto, só com a aba visível e alguém mexendo
   // nos últimos 15 min: cada consulta renova a sessão, e um PC esquecido
   // aberto precisa deixar ela expirar (8 h sem uso, ou 30 dias com "manter conectado").
+  // Sem o módulo de relatórios, a contagem nem é pedida.
   useEffect(() => {
+    if (!verRelatorios) return undefined;
     const contar = () => {
       const n = ++ultimaContagem.current;
       api.get("/api/relatorios/contagem").then(
@@ -91,7 +113,7 @@ export function AppEscritorio({ sessao, aoSair }) {
       eventos.removeEventListener("contagem", contar);
       for (const tipo of ["pointerdown", "keydown"]) document.removeEventListener(tipo, usou);
     };
-  }, [location.hash]);
+  }, [location.hash, verRelatorios]);
 
   async function sair() {
     try {
@@ -120,7 +142,7 @@ export function AppEscritorio({ sessao, aoSair }) {
   return html`<div class="e-app">
     <nav class="e-menu nao-imprimir" aria-label="Menu do escritório">
       <div class="marca e-marca"><img class="logo-claro" src="./icones/logo-marca.svg" alt="" width="39" height="36" /><img class="logo-escuro" src="./icones/logo-marca-escuro.svg" alt="" width="39" height="36" /><span>ATRA <b>SEVEN</b></span></div>
-      ${MENU.filter(([chave]) => podeAbrir(chave, sessao.admin)).map(
+      ${MENU.filter(([chave]) => podeAbrir(chave, sessao)).map(
         ([chave, rotulo]) => html`<a key=${chave} class=${`e-menu-item ${secao === chave ? "e-menu-atual" : ""}`} aria-current=${secao === chave ? "page" : undefined} href=${`#/${chave}`}>
           ${rotulo}${chave === "relatorios" && naoVistos > 0 && html` <span class="selo" title="Enviados ainda não vistos">${naoVistos}</span>`}
         </a>`
@@ -132,6 +154,6 @@ export function AppEscritorio({ sessao, aoSair }) {
         <button type="button" class="botao-link e-sair-todos" onClick=${sairDeTodos}>Sair de todos os computadores</button>
       </div>
     </nav>
-    <main class="e-conteudo">${tela(rota, sessao.admin)}</main>
+    <main class="e-conteudo">${inicial ? tela(rota, sessao) : html`<${NadaLiberado} />`}</main>
   </div>`;
 }

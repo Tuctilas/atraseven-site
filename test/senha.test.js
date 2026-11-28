@@ -45,6 +45,9 @@ const contagemDe = async (chave) => (await env.DB.prepare("SELECT contagem FROM 
 const TEXTO_CONVITE = (nome, link) =>
   `Olá, ${nome}.\n\nVocê foi convidado para o sistema de relatórios da ATRA SEVEN. Para criar sua senha, abra o link abaixo (vale por 72 horas):\n\n` +
   `${link}\n\nSe você não esperava este e-mail, pode ignorá-lo.`;
+/** Criar a senha devolve a mesma sessão do login: o admin tem todos os módulos; a equipe nasce com Relatórios e Clientes. */
+const TODOS_OS_MODULOS = ["relatorios", "clientes", "tecnicos", "tipos", "tablets", "site"];
+const MODULOS_PADRAO = ["relatorios", "clientes"];
 
 /** Usuário de convite ainda não aceito: sem senha. */
 async function criarConvidado({ nome = "Bia Convidada", email = "bia@atraseven.com.br" } = {}) {
@@ -339,10 +342,10 @@ describe("criar a senha pelo link", () => {
 
     const r = await definir({ token, senha: "palavra-nova-456" });
     expect(r.status).toBe(200);
-    expect(r.dados).toEqual({ papel: "escritorio", nome: "Ana Escritório", admin: true });
+    expect(r.dados).toEqual({ papel: "escritorio", nome: "Ana Escritório", admin: true, modulos: TODOS_OS_MODULOS });
     expect(r.res.headers.get("Set-Cookie")).toMatch(/^__Host-atra_sessao=[0-9a-f]{64}; Path=\/; HttpOnly; Secure; SameSite=Strict; Max-Age=28800$/);
     const nova = cookieDe(r.res);
-    expect((await chamar("GET", "/api/sessao", { cookie: nova })).dados).toEqual({ papel: "escritorio", nome: "Ana Escritório", admin: true });
+    expect((await chamar("GET", "/api/sessao", { cookie: nova })).dados).toEqual({ papel: "escritorio", nome: "Ana Escritório", admin: true, modulos: TODOS_OS_MODULOS });
 
     // As sessões antigas dela caem (a de 8 h e a de 30 dias); as de outra pessoa, não.
     expect((await chamar("GET", "/api/sessao", { cookie: u.cookie })).status).toBe(401);
@@ -385,7 +388,7 @@ describe("criar a senha pelo link", () => {
     expect((await consultar(token)).dados).toEqual({ nome: "Bia Convidada", finalidade: "convite" });
     const r = await definir({ token, senha: "chave-da-bia-1" });
     expect(r.status).toBe(200);
-    expect(r.dados).toEqual({ papel: "escritorio", nome: "Bia Convidada", admin: false });
+    expect(r.dados).toEqual({ papel: "escritorio", nome: "Bia Convidada", admin: false, modulos: MODULOS_PADRAO });
     expect((await login(bia.email, "chave-da-bia-1")).status).toBe(200);
   });
 
@@ -476,7 +479,7 @@ describe("convite e link de nova senha pela tela Usuários", () => {
 
     const r = await definir({ token, senha: "chave-forte-2026" });
     expect(r).toMatchObject({ status: 200, dados: { papel: "escritorio", nome: "Bia Convidada", admin: false } });
-    expect((await chamar("GET", "/api/sessao", { cookie: cookieDe(r.res) })).dados).toEqual({ papel: "escritorio", nome: "Bia Convidada", admin: false });
+    expect((await chamar("GET", "/api/sessao", { cookie: cookieDe(r.res) })).dados).toEqual({ papel: "escritorio", nome: "Bia Convidada", admin: false, modulos: MODULOS_PADRAO });
     expect((await login("bia@atraseven.com.br", "chave-forte-2026")).status).toBe(200);
 
     const lista = await chamar("GET", "/api/usuarios", { cookie: admin.cookie });

@@ -63,14 +63,14 @@ export function linkDeSenha(origem, token) {
 }
 
 /**
- * O token ainda vale? Devolve { id, usuario_id, finalidade, nome, papel }, ou
- * null se tem formato errado, não existe, já foi usado, venceu ou é de
- * usuário desativado.
+ * O token ainda vale? Devolve { id, usuario_id, finalidade, nome, papel,
+ * email, modulos }, ou null se tem formato errado, não existe, já foi usado,
+ * venceu ou é de usuário desativado.
  */
 export async function buscarTokenSenha(env, token) {
   if (typeof token !== "string" || !/^[0-9a-f]{64}$/.test(token)) return null;
   return env.DB.prepare(
-    `SELECT t.id, t.usuario_id, t.finalidade, u.nome, u.papel, u.email
+    `SELECT t.id, t.usuario_id, t.finalidade, u.nome, u.papel, u.email, u.modulos
        FROM tokens_senha t JOIN usuarios_escritorio u ON u.id = t.usuario_id
       WHERE t.token_hash = ? AND t.usado_em IS NULL AND t.expira_em > ? AND u.ativo = 1`
   ).bind(await sha256Hex(token), agoraIso()).first();
