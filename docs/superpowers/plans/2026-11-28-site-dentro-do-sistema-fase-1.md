@@ -39,13 +39,14 @@ Na Fase 1, o formulário de contato **continua no Render** (`js/main.js` e `js/c
 ## Decisões deste plano (detalham a spec)
 
 1. **`GET /api/sessao` e o login:** o campo `papel` continua dizendo `"escritorio"` ou `"tablet"`, porque o front usa esse valor para escolher o app. O papel do usuário do escritório vai num campo novo, `admin: true | false`. O tablet continua recebendo só `{ papel, nome }`. A spec 5.2 diz "passa a devolver `papel`", e esta é a forma de fazer isso sem quebrar o front. A Tarefa 1 ajusta a frase na spec.
-2. **Último admin:** "ninguém rebaixa nem desativa a si mesmo" já impede o caso comum. A regra do último admin ativo fica **dentro do `UPDATE`** (condição `EXISTS`), para cobrir dois admins que se rebaixam ao mesmo tempo. Nesse caso, a resposta é `409 ultimo_admin`.
+2. **Último admin:** "ninguém rebaixa nem desativa a si mesmo" já impede o caso comum. A regra do último admin ativo fica **dentro dos próprios comandos** (condição `EXISTS` no `UPDATE` e no `DELETE` das sessões, no mesmo lote), para cobrir dois admins que se rebaixam ou se desativam ao mesmo tempo. Nesse caso, a resposta é `409 ultimo_admin`, e as sessões de quem continua admin não caem.
 3. **Contato:** a normalização é silenciosa, como no `js/store.js` (campo vazio volta ao padrão, o WhatsApp fica só com dígitos). A exceção é o e-mail digitado em formato inválido: aí o `PUT` responde `400` com `campos.email`, para o admin não ver o e-mail sumir sem saber por quê.
 4. **Hora do envio das fotos:** a limpeza lê a hora do envio do **próprio nome do arquivo** (`<13 dígitos>-…`, padrão do Render e do sistema). Sem esse prefixo, vale a data gravada no bucket. Isso dá testes determinísticos.
 5. **Resposta de `PUT /api/site/admin` e de "restaurar":** devolvem a versão nova completa, no mesmo formato de `GET /api/site/admin` (`{ id, conteudo, origem, salvo_em, salvo_por_nome }`).
 6. **Resumo das versões:** o servidor devolve `mudancas: ["Contato", "Apresentação", "Serviço 3"]`, e a tela troca "Serviço 3" pelo nome do serviço. "Textos (n)" fica para a Fase 3.
 7. **Aviso de alterações não publicadas:** a tela pergunta antes de fechar ou recarregar a aba (`beforeunload`) e ao clicar num link `#/…` fora da tela Site. O botão Voltar do navegador não é interceptado.
-8. **Rodapé do site:** o link "Área administrativa" passa a apontar para `/sistema/#/site`.
+8. **Um login só (pedido do usuário em 2026-11-28):** o login do escritório passa a ser a única entrada, para relatórios e para o site. No rodapé do site, os dois links ("Área administrativa" e "Sistema de relatórios") viram um só, **"Área restrita"**, que abre direto o login do escritório (`/sistema/#/entrar`). Depois do login, o admin acha o site no menu (Site). Os endereços antigos `/adm.html` e `/adm` levam à tela Site.
+9. **Fácil e prático (pedido do usuário):** textos da tela em linguagem simples, sem termos técnicos, e o caminho mais curto para cada tarefa do dia a dia.
 
 ## Mapa de arquivos
 
@@ -503,6 +504,20 @@ Em `test/usuarios-tecnicos.test.js`, troque a primeira linha por `import { env }
     const { n } = await env.DB.prepare("SELECT COUNT(*) AS n FROM usuarios_escritorio WHERE papel = 'admin' AND ativo = 1").first();
     expect(n).toBe(1);
   });
+
+  it("dois admins se desativando ao mesmo tempo: sobra um, e ele continua conectado", async () => {
+    const ana = await entrarEscritorio();
+    const bia = await entrarEscritorio({ nome: "Bia", email: "bia@atraseven.com.br" });
+    await Promise.all([
+      chamar("PATCH", `/api/usuarios/${bia.id}`, { corpo: { ativo: false }, cookie: ana.cookie }),
+      chamar("PATCH", `/api/usuarios/${ana.id}`, { corpo: { ativo: false }, cookie: bia.cookie }),
+    ]);
+    const { results } = await env.DB.prepare("SELECT id FROM usuarios_escritorio WHERE papel = 'admin' AND ativo = 1").all();
+    expect(results).toHaveLength(1);
+    // A regra que barrou a desativação também barra a derrubada das sessões.
+    const quemSobrou = results[0].id === ana.id ? ana : bia;
+    expect((await chamar("GET", "/api/sessao", { cookie: quemSobrou.cookie })).status).toBe(200);
+  });
 ```
 
 - [ ] **Passo 2: Rodar e ver falhar**
@@ -547,11 +562,14 @@ import { stmtAtualizar, primeiroOu404, comAtivo } from "../db.js";
 
 const CAMPOS = "id, nome, email, ativo, papel";
 const PAPEIS = ["admin", "equipe"];
-// Rebaixar ou desativar só passa se sobrar outro admin ativo. A condição vai
-// no próprio UPDATE (e não numa consulta antes): dois admins que se
-// rebaixam ao mesmo tempo não deixam o sistema sem admin.
-const SOBRA_OUTRO_ADMIN =
-  "EXISTS (SELECT 1 FROM usuarios_escritorio o WHERE o.papel = 'admin' AND o.ativo = 1 AND o.id <> usuarios_escritorio.id)";
+/**
+ * Sobra outro admin ativo além de `alvo` (uma coluna ou "?")? Rebaixar ou
+ * desativar só passa com isso. A condição vai dentro dos próprios comandos
+ * (e não numa consulta antes): dois admins que se rebaixam ao mesmo tempo
+ * não deixam o sistema sem admin. `alvo` é sempre texto do código.
+ */
+const sobraOutroAdmin = (alvo) =>
+  `EXISTS (SELECT 1 FROM usuarios_escritorio o WHERE o.papel = 'admin' AND o.ativo = 1 AND o.id <> ${alvo})`;
 
 function senhaValida(dados) {
   const s = dados.senha;
@@ -620,10 +638,21 @@ export function registrar(add) {
       }
     }
 
-    const lote = [stmtAtualizar(env, "usuarios_escritorio", id, exigirAlgo(valores), tiraAdmin ? SOBRA_OUTRO_ADMIN : "")];
+    const lote = [
+      stmtAtualizar(env, "usuarios_escritorio", id, exigirAlgo(valores), tiraAdmin ? sobraOutroAdmin("usuarios_escritorio.id") : ""),
+    ];
     if (derrubarOutrasSessoes) {
-      // Mantém só a sessão de quem fez a alteração.
-      lote.push(env.DB.prepare("DELETE FROM sessoes WHERE tipo = 'escritorio' AND ref_id = ? AND id <> ?").bind(id, sessao.id));
+      // Mantém só a sessão de quem fez a alteração. Os dois comandos vão no
+      // mesmo lote (ou os dois valem, ou nenhum): trocar a senha sempre
+      // derruba as sessões antigas. Com a regra do último admin, o DELETE
+      // leva a mesma condição: se ela barrou o UPDATE, as sessões ficam (os
+      // outros admins são os mesmos nos dois comandos).
+      const apagar = "DELETE FROM sessoes WHERE tipo = 'escritorio' AND ref_id = ? AND id <> ?";
+      lote.push(
+        tiraAdmin
+          ? env.DB.prepare(`${apagar} AND ${sobraOutroAdmin("?")}`).bind(id, sessao.id, id)
+          : env.DB.prepare(apagar).bind(id, sessao.id)
+      );
     }
     const [atualizacao] = await env.DB.batch(lote);
     if (atualizacao.meta.changes === 0) {
@@ -2571,12 +2600,13 @@ Em `build.mjs`, apague `"adm.html",` e `"js/adm.js",` da lista `FILES`.
 
 Em `index.html`:
 - apague o comentário "Preconnect à API: …" (3 linhas) e a linha `<link rel="preconnect" href="https://atra-seven-api.onrender.com" crossorigin>`. As fotos não dependem mais do Render, e o formulário raramente é usado logo ao abrir a página;
-- no rodapé, troque o comentário e o link "Área administrativa" por:
+- no rodapé, troque os dois links de acesso (o "Área administrativa" e o "Sistema de relatórios", com os comentários de cada um) por um link só:
 
 ```html
-    <!-- Área administrativa: a edição do site é a tela Site do sistema (só
-         admin; pede login). Discreto e com rel=nofollow. -->
-    <a class="footer-adm" href="/sistema/#/site" rel="nofollow">Área administrativa</a>
+    <!-- Área restrita: o login do escritório, o mesmo para os relatórios e
+         para editar o site (tela Site, só admin). Discreto e com rel=nofollow
+         (o /sistema é noindex). Os tablets usam o app instalado. -->
+    <a class="footer-adm" href="/sistema/#/entrar" rel="nofollow">Área restrita</a>
 ```
 
 ```bash
@@ -2961,7 +2991,7 @@ edição do site (contato e fotos) é a tela **Site** do sistema
 4. Na tabela "Decisões que não devem ser desfeitas", acrescente estas linhas ao fim:
 
 ```markdown
-| `servidor/rotas/usuarios.js` | A regra do último admin ativo fica dentro do `UPDATE` | Dois admins que se rebaixam ao mesmo tempo não deixam o sistema sem admin |
+| `servidor/rotas/usuarios.js` | A regra do último admin ativo fica dentro dos comandos (`UPDATE` e `DELETE` das sessões, no mesmo lote) | Dois admins que se rebaixam ao mesmo tempo não deixam o sistema sem admin, e trocar a senha sempre derruba as sessões antigas (os dois comandos valem juntos) |
 | `servidor/site-versoes.js` | A importação só grava o padrão se o `content.json` não existir; erro ao ler o bucket não grava nada | Gravar o padrão num erro passageiro faria o site perder as fotos (a tabela deixaria de estar vazia) |
 | `servidor/site-fotos.js` | A limpeza só apaga foto que nenhuma versão guardada usa e que foi enviada há mais de 24 h; sem versões, não apaga nada | Restaurar nunca aponta para foto apagada, e foto enviada e ainda não publicada não some |
 | `functions/fotos/[arquivo].js` | Fotos do site servidas fora da `/api` | A API responde com `noindex` e `no-store`; foto pública precisa de cache longo |
