@@ -44,3 +44,9 @@ const ACAO = {
 };
 
 export const textoEvento = (e) => `${(ACAO[e.acao] ?? (() => e.acao))(e)} por ${e.ator_nome ?? "—"}`;
+
+/** Seções do escritório que só o admin abre (as telas de detalhe contam junto). */
+const SO_ADMIN = new Set(["tecnicos", "tipos", "tipo", "tablets", "usuarios"]);
+
+/** A tela desta rota pode ser aberta por esta sessão? (o servidor barra de qualquer jeito: isto é só o menu) */
+export const podeAbrir = (nomeDaRota, admin) => admin === true || !SO_ADMIN.has(nomeDaRota);

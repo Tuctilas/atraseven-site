@@ -1,11 +1,13 @@
 /**
  * escritorio/app.js | O app do escritório (PC): menu lateral com a contagem
- * de relatórios enviados ainda não vistos, e a tela de cada rota.
+ * de relatórios enviados ainda não vistos, e a tela de cada rota. O menu mostra só as seções do papel da sessão (a equipe vê Relatórios e Clientes); seção de admin aberta pelo endereço mostra "Sem permissão".
  */
 import { html, useState, useEffect, useRef } from "../preact.js";
 import { api, eventos, avisar } from "../servicos.js";
 import { useRota } from "../componentes.js";
 import { lerRotaEscritorio } from "./rotas.js";
+import { podeAbrir } from "./regras.js";
+import { SemPermissao } from "./ui.js";
 import { TelaRelatorios } from "./relatorios.js";
 import { TelaRelatorioEscritorio } from "./relatorio.js";
 import { TelaClientes, TelaCliente, TelaEquipamento } from "./clientes.js";
@@ -24,7 +26,8 @@ const MENU = [
 /** Item do menu aceso para cada rota. */
 const SECAO = { relatorio: "relatorios", cliente: "clientes", equipamento: "clientes", tipo: "tipos" };
 
-function tela(rota) {
+function tela(rota, admin) {
+  if (!podeAbrir(rota.nome, admin)) return html`<${SemPermissao} />`;
   switch (rota.nome) {
     case "relatorio":
       return html`<${TelaRelatorioEscritorio} key=${rota.id} id=${rota.id} />`;
@@ -98,7 +101,7 @@ export function AppEscritorio({ sessao, aoSair }) {
   return html`<div class="e-app">
     <nav class="e-menu nao-imprimir" aria-label="Menu do escritório">
       <div class="marca e-marca"><img src="/favicon.svg" alt="" width="36" height="36" /><span>ATRA <b>SEVEN</b></span></div>
-      ${MENU.map(
+      ${MENU.filter(([chave]) => podeAbrir(chave, sessao.admin)).map(
         ([chave, rotulo]) => html`<a key=${chave} class=${`e-menu-item ${secao === chave ? "e-menu-atual" : ""}`} aria-current=${secao === chave ? "page" : undefined} href=${`#/${chave}`}>
           ${rotulo}${chave === "relatorios" && naoVistos > 0 && html` <span class="selo" title="Enviados ainda não vistos">${naoVistos}</span>`}
         </a>`
@@ -108,6 +111,6 @@ export function AppEscritorio({ sessao, aoSair }) {
         <button type="button" class="botao-link" onClick=${sair}>Sair</button>
       </div>
     </nav>
-    <main class="e-conteudo">${tela(rota)}</main>
+    <main class="e-conteudo">${tela(rota, sessao.admin)}</main>
   </div>`;
 }

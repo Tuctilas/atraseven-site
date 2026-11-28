@@ -81,3 +81,11 @@ export function Paginacao({ pagina, total, porPagina, hashDaPagina }) {
     ${pagina < paginas ? html`<a class="botao botao-pequeno" href=${hashDaPagina(pagina + 1)}>Próxima ›</a>` : html`<span></span>`}
   </nav>`;
 }
+
+/** Seção só de admin aberta por alguém da equipe (endereço digitado ou favorito). */
+export function SemPermissao() {
+  return html`<${Pagina} titulo="Sem permissão">
+    <p>Esta seção é só para os administradores do sistema.</p>
+    <p><a class="botao" href="#/relatorios">Ir para Relatórios</a></p>
+  <//>`;
+}

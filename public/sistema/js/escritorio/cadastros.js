@@ -91,6 +91,8 @@ export function TelaTablets() {
   <//>`;
 }
 
+const ROTULO_PAPEL = { admin: "Admin", equipe: "Equipe" };
+
 const CAMPOS_USUARIO = [
   { nome: "nome", rotulo: "Nome", obrigatorio: true, max: 120 },
   { nome: "email", rotulo: "E-mail", tipo: "email", obrigatorio: true, max: 200 },
@@ -113,6 +115,7 @@ export function TelaUsuarios() {
 
   const campos = !editando ? [] : editando.modo === "novo" ? CAMPOS_USUARIO : CAMPOS_USUARIO.filter((c) => c.nome === editando.modo);
   return html`<${Pagina} titulo="Usuários do escritório" acoes=${editando === null && html`<button class="botao botao-principal" onClick=${() => setEditando({ modo: "novo" })}>+ Novo usuário</button>`}>
+    <p class="dica">Admin vê e muda tudo, inclusive o site. Equipe vê só Relatórios e Clientes. Usuário novo entra como equipe.</p>
     ${editando &&
     html`<div class="e-cartao">
       <h2 class="e-subtitulo">${editando.modo === "novo" ? "Novo usuário" : `${editando.modo === "nome" ? "Renomear" : "Trocar a senha de"} ${editando.usuario.nome}`}</h2>
@@ -121,12 +124,13 @@ export function TelaUsuarios() {
     ${erro && html`<${ErroCarga} erro=${erro} tentarDeNovo=${recarregar} />`}
     ${carregando && !dados && html`<${Carregando} />`}
     ${dados &&
-    html`<table class="e-tabela"><thead><tr><th>Nome</th><th>E-mail</th><th>Situação</th><th></th></tr></thead>
+    html`<table class="e-tabela"><thead><tr><th>Nome</th><th>E-mail</th><th>Papel</th><th>Situação</th><th></th></tr></thead>
       <tbody>${dados.map(
-        (u) => html`<tr key=${u.id} class=${u.ativo ? "" : "e-inativo"}><td>${u.nome}</td><td>${u.email}</td><td>${u.ativo ? "Ativo" : "Inativo"}</td>
+        (u) => html`<tr key=${u.id} class=${u.ativo ? "" : "e-inativo"}><td>${u.nome}</td><td>${u.email}</td><td>${ROTULO_PAPEL[u.papel] ?? u.papel}</td><td>${u.ativo ? "Ativo" : "Inativo"}</td>
           <td class="e-acoes-linha">
             <button class="botao botao-pequeno" onClick=${() => setEditando({ modo: "nome", usuario: u })}>Renomear</button>
             <button class="botao botao-pequeno" onClick=${() => setEditando({ modo: "senha", usuario: u })}>Trocar senha</button>
+            <button class="botao botao-pequeno" onClick=${() => executar(() => api.patch(`/api/usuarios/${u.id}`, { papel: u.papel === "admin" ? "equipe" : "admin" }), u.papel === "admin" ? `${u.nome} agora é da equipe.` : `${u.nome} agora é admin.`, recarregar)}>${u.papel === "admin" ? "Tornar equipe" : "Tornar admin"}</button>
             <button class="botao botao-pequeno" onClick=${() => executar(() => api.patch(`/api/usuarios/${u.id}`, { ativo: !u.ativo }), u.ativo ? "Usuário desativado." : "Usuário ativado.", recarregar)}>${u.ativo ? "Desativar" : "Ativar"}</button>
           </td></tr>`
       )}</tbody></table>`}
