@@ -29,7 +29,7 @@ test.describe.serial("galpão e escritório", () => {
     const p = escritorio;
     await p.goto("/sistema/#/entrar");
     await p.getByLabel("E-mail").fill("teste@atraseven.local");
-    await p.getByLabel("Senha").fill("senha-local-123");
+    await p.getByLabel("Senha", { exact: true }).fill("senha-local-123");
     await p.getByRole("button", { name: "Entrar" }).click();
     await expect(p.getByRole("heading", { name: "Relatórios" })).toBeVisible();
 

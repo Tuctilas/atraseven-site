@@ -13,7 +13,7 @@ const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
 async function entrar(p, email) {
   await p.goto("/sistema/#/entrar");
   await p.getByLabel("E-mail").fill(email);
-  await p.getByLabel("Senha").fill("senha-local-123");
+  await p.getByLabel("Senha", { exact: true }).fill("senha-local-123");
   await p.getByRole("button", { name: "Entrar" }).click();
   await expect(p.getByRole("heading", { name: "Relatórios" })).toBeVisible();
 }

@@ -27,6 +27,7 @@ const FILES = [
   "js/redutor-bg.js",
   "js/main.js",
   "js/content.js",
+  "js/tema.js",
 ];
 
 // Pastas copiadas inteiras. sistema/ é o app do tablet e do escritório

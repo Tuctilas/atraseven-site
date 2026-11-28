@@ -3,6 +3,7 @@
  * (sistema/icones/logo-marca.svg: o A verde com a engrenagem cinza):
  *   favicon.svg                    símbolo branco sobre o quadrado verde (aba e Google)
  *   img/logo-marca.svg             cópia do símbolo para o topo do site
+ *   img/logo-marca-escuro.svg      o mesmo símbolo com a engrenagem mais clara (topo no modo escuro)
  *   sistema/icones/icone-192.png   ícone do app: fundo verde em toda a área
  *   sistema/icones/icone-512.png     ("maskable": o Android recorta no formato dele)
  *   img/logo.png                   512×512, símbolo colorido sobre branco (dados para o Google)
@@ -89,6 +90,10 @@ console.log("+ favicon.svg");
 await mkdir(path.join(ROOT, "img"), { recursive: true });
 await copyFile(FONTE, path.join(ROOT, "img", "logo-marca.svg"));
 console.log(`+ ${path.join("img", "logo-marca.svg")}`);
+// Modo escuro: a engrenagem cinza (#656666) some no fundo escuro, então clareia; o verde fica igual.
+if (!svg.includes("#656666")) throw new Error("logo-marca.svg sem a engrenagem #656666: não dá para gerar a versão escura.");
+await writeFile(path.join(ROOT, "img", "logo-marca-escuro.svg"), svg.replaceAll("#656666", "#b4b6b6"));
+console.log(`+ ${path.join("img", "logo-marca-escuro.svg")}`);
 
 let navegador;
 try {
