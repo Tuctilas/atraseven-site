@@ -41,3 +41,10 @@ it("o bucket do site e o endereço antigo das fotos estão disponíveis", async 
   expect(await (await env.SITE.get("teste/a.txt")).text()).toBe("oi");
   expect(env.SITE_R2DEV_ANTIGO).toBe("https://pub-291853dd93d44e30af1ee553fb6378dd.r2.dev");
 });
+
+it("sessão nasce sem 'manter conectado'", async () => {
+  const { lembrar } = await env.DB.prepare(
+    "INSERT INTO sessoes (tipo, ref_id, token_hash, expira_em, criado_em) VALUES ('escritorio', 1, 'h', 'x', 'x') RETURNING lembrar"
+  ).first();
+  expect(lembrar).toBe(0);
+});

@@ -59,6 +59,7 @@ async function processar(request, env) {
   // Sessão deslizante: o cookie é reemitido a cada resposta autenticada.
   if (!ctx.sessao || resposta.headers.has("Set-Cookie")) return resposta;
   const cabecalhos = new Headers(resposta.headers);
-  cabecalhos.append("Set-Cookie", cookieSessao(ctx.sessao.token, ctx.sessao.tipo));
+  // Com "manter conectado", o cookie renovado também vale 30 dias.
+  cabecalhos.append("Set-Cookie", cookieSessao(ctx.sessao.token, ctx.sessao.tipo, ctx.sessao.lembrar));
   return new Response(resposta.body, { status: resposta.status, headers: cabecalhos });
 }

@@ -171,6 +171,11 @@
 }
 
 /* ── Impressão / PDF (Imprimir no relatório) ──────────────── */
+/* "Manter conectado neste computador", no login do escritório. */
+.e-manter { display: flex; align-items: flex-start; gap: 12px; cursor: pointer; }
+.e-manter input { flex: none; width: 22px; height: 22px; margin: 3px 0 0; accent-color: var(--primaria); }
+.e-manter small { font-size: 15px; }
+
 @media print {
   @page { margin: 14mm 12mm; }
   body { font-size: 11pt; }

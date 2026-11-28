@@ -11,7 +11,7 @@ Desenho geral e motivos: `docs/superpowers/specs/2026-11-27-sistema-relatorios-m
 - Tudo em `/api`, JSON em UTF-8 (exceto upload e download de foto).
 - **Sessão** por cookie `atra_sessao` (`HttpOnly`): o front não lê nem
   manda o token; basta `fetch(..., { credentials: "same-origin" })`.
-  Escritório: 8 h sem uso. Tablet: 365 dias sem uso. Toda resposta
+  Escritório: 8 h sem uso, ou 30 dias com "Manter conectado neste computador" (`manter: true` no login). Tablet: 365 dias sem uso. Toda resposta
   autenticada renova o cookie.
 - **Escrita** (`POST`, `PUT`, `PATCH`, `DELETE`) só com `Origin` igual à do
   site (o navegador já manda). Outra origem: `403`.
@@ -94,7 +94,7 @@ em JSON salvo indicação.
 
 | Rota | Papel | Corpo | Resposta |
 |---|---|---|---|
-| `POST /api/escritorio/login` | público | `{ email, senha }` | `200 { papel: "escritorio", nome, admin }` + cookie · `401` · `429` |
+| `POST /api/escritorio/login` | público | `{ email, senha, manter? }` (`manter: true`: 30 dias) | `200 { papel: "escritorio", nome, admin }` + cookie · `401` · `429` |
 | `POST /api/escritorio/logout` | E | — | `{ ok: true }` e apaga o cookie |
 | `POST /api/tablets/ativar` | público | `{ codigo }` (6 dígitos) | `201 { papel: "tablet", nome }` + cookie · `400` · `429` |
 | `GET /api/sessao` | E, T | — | escritório: `{ papel: "escritorio", nome, admin }` (`admin`: `true` ou `false`); tablet: `{ papel: "tablet", nome }` |

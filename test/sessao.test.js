@@ -83,6 +83,25 @@ describe("login do escritório", () => {
     const { dados } = await login({ email: u.email, senha: u.senha });
     expect(dados).toEqual({ papel: "escritorio", nome: "Ana Escritório", admin: false });
   });
+
+  it("com 'manter conectado', a sessão e o cookie valem 30 dias sem uso; sem, 8 horas", async () => {
+    const u = await criarUsuario();
+    const manter = await login({ email: u.email, senha: u.senha, manter: true });
+    expect(manter.res.headers.get("Set-Cookie")).toMatch(/; Max-Age=2592000$/);
+    const curto = await login({ email: u.email, senha: u.senha });
+    expect(curto.res.headers.get("Set-Cookie")).toMatch(/; Max-Age=28800$/);
+    const { results } = await env.DB.prepare("SELECT lembrar, expira_em FROM sessoes ORDER BY id").all();
+    expect(results.map((s) => s.lembrar)).toEqual([1, 0]);
+    const dias = (Date.parse(results[0].expira_em) - Date.now()) / 86400000;
+    expect(dias).toBeGreaterThan(29.9);
+    expect(dias).toBeLessThanOrEqual(30);
+  });
+
+  it("só um true de verdade liga o 'manter conectado'", async () => {
+    const u = await criarUsuario();
+    const r = await login({ email: u.email, senha: u.senha, manter: "sim" });
+    expect(r.res.headers.get("Set-Cookie")).toMatch(/; Max-Age=28800$/);
+  });
 });
 
 describe("sessão", () => {
@@ -121,6 +140,25 @@ describe("sessão", () => {
     expect((await chamar("GET", "/api/sessao", { cookie })).dados).toEqual({ papel: "escritorio", nome: "Ana Escritório", admin: false });
     expect((await chamar("GET", "/api/usuarios", { cookie })).status).toBe(403);
     expect((await chamar("GET", "/api/relatorios", { cookie })).status).toBe(200);
+  });
+
+  it("a sessão de 30 dias renova com os mesmos 30 dias a cada uso, e o cookie também", async () => {
+    const u = await criarUsuario();
+    const cookie = cookieDe((await login({ email: u.email, senha: u.senha, manter: true })).res);
+    const amanha = new Date(Date.now() + 86400000).toISOString();
+    await env.DB.prepare("UPDATE sessoes SET expira_em = ?").bind(amanha).run();
+    const r = await chamar("GET", "/api/sessao", { cookie });
+    expect(r.status).toBe(200);
+    expect(r.res.headers.get("Set-Cookie")).toMatch(/; Max-Age=2592000$/);
+    const { expira_em } = await env.DB.prepare("SELECT expira_em FROM sessoes").first();
+    expect((Date.parse(expira_em) - Date.now()) / 86400000).toBeGreaterThan(29.9);
+  });
+
+  it("sair encerra também a sessão de 30 dias", async () => {
+    const u = await criarUsuario();
+    const cookie = cookieDe((await login({ email: u.email, senha: u.senha, manter: true })).res);
+    expect((await chamar("POST", "/api/escritorio/logout", { cookie })).status).toBe(200);
+    expect((await chamar("GET", "/api/sessao", { cookie })).status).toBe(401);
   });
 });
 

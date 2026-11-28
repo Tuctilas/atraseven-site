@@ -1,19 +1,26 @@
 /**
- * sessao.js | Sessões do escritório (8 h) e dos tablets (365 dias), ambas
- * deslizantes. O cookie leva um token aleatório; o banco guarda só o
+ * sessao.js | Sessões do escritório (8 h, ou 30 dias com "manter conectado") e dos tablets
+ * (365 dias), todas deslizantes. O cookie leva um token aleatório; o banco guarda só o
  * SHA-256 dele.
  */
 import { gerarToken, sha256Hex } from "./cripto.js";
 import { agoraIso, daquiA } from "./http.js";
 
 export const NOME_COOKIE = "atra_sessao";
-export const DURACAO_MS = {
-  escritorio: 8 * 60 * 60 * 1000,
-  tablet: 365 * 24 * 60 * 60 * 1000,
-};
+const HORA_MS = 60 * 60 * 1000;
+const DIA_MS = 24 * HORA_MS;
 
-export function cookieSessao(token, tipo) {
-  const maxAge = Math.floor(DURACAO_MS[tipo] / 1000);
+/**
+ * Validade de cada sessão, renovada a cada uso: escritório 8 h, ou 30 dias
+ * quando a pessoa marca "Manter conectado neste computador"; tablet 365 dias.
+ */
+export function duracaoMs(tipo, lembrar = false) {
+  if (tipo === "tablet") return 365 * DIA_MS;
+  return lembrar ? 30 * DIA_MS : 8 * HORA_MS;
+}
+
+export function cookieSessao(token, tipo, lembrar = false) {
+  const maxAge = Math.floor(duracaoMs(tipo, lembrar) / 1000);
   return `${NOME_COOKIE}=${token}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=${maxAge}`;
 }
 
@@ -40,10 +47,10 @@ export function lerToken(request) {
   return null;
 }
 
-export async function criarSessao(env, tipo, refId) {
+export async function criarSessao(env, tipo, refId, { lembrar = false } = {}) {
   const token = gerarToken();
-  await env.DB.prepare("INSERT INTO sessoes (tipo, ref_id, token_hash, expira_em, criado_em) VALUES (?, ?, ?, ?, ?)")
-    .bind(tipo, refId, await sha256Hex(token), daquiA(DURACAO_MS[tipo]), agoraIso())
+  await env.DB.prepare("INSERT INTO sessoes (tipo, ref_id, token_hash, expira_em, criado_em, lembrar) VALUES (?, ?, ?, ?, ?, ?)")
+    .bind(tipo, refId, await sha256Hex(token), daquiA(duracaoMs(tipo, lembrar)), agoraIso(), lembrar ? 1 : 0)
     .run();
   return token;
 }
@@ -53,7 +60,7 @@ export async function carregarSessao(env, request) {
   const token = lerToken(request);
   if (!token) return null;
   const agora = agoraIso();
-  const sessao = await env.DB.prepare("SELECT id, tipo, ref_id FROM sessoes WHERE token_hash = ? AND expira_em > ?")
+  const sessao = await env.DB.prepare("SELECT id, tipo, ref_id, lembrar FROM sessoes WHERE token_hash = ? AND expira_em > ?")
     .bind(await sha256Hex(token), agora)
     .first();
   if (!sessao) return null;
@@ -65,7 +72,7 @@ export async function carregarSessao(env, request) {
   if (!dono) return null;
 
   const renovacoes = [
-    env.DB.prepare("UPDATE sessoes SET expira_em = ? WHERE id = ?").bind(daquiA(DURACAO_MS[sessao.tipo]), sessao.id),
+    env.DB.prepare("UPDATE sessoes SET expira_em = ? WHERE id = ?").bind(daquiA(duracaoMs(sessao.tipo, sessao.lembrar === 1)), sessao.id),
   ];
   if (sessao.tipo === "tablet") {
     renovacoes.push(env.DB.prepare("UPDATE tablets SET ultimo_uso_em = ? WHERE id = ?").bind(agora, sessao.ref_id));
@@ -73,7 +80,7 @@ export async function carregarSessao(env, request) {
   await env.DB.batch(renovacoes);
 
   // O papel é lido a cada requisição: rebaixar alguém vale na hora.
-  return { id: sessao.id, tipo: sessao.tipo, refId: sessao.ref_id, nome: dono.nome, papeis: papeisDe(sessao.tipo, dono.papel), token };
+  return { id: sessao.id, tipo: sessao.tipo, refId: sessao.ref_id, nome: dono.nome, papeis: papeisDe(sessao.tipo, dono.papel), lembrar: sessao.lembrar === 1, token };
 }
 
 export async function encerrarSessao(env, sessaoId) {

@@ -42,9 +42,11 @@ export function registrar(add) {
     // Login certo não gasta a cota compartilhada do IP do escritório.
     await limparTentativas(env, chaveEmail);
     await desfazerTentativa(env, chaveIp);
-    const token = await criarSessao(env, "escritorio", usuario.id);
+    // "Manter conectado neste computador": só um true de verdade liga.
+    const lembrar = dados.manter === true;
+    const token = await criarSessao(env, "escritorio", usuario.id, { lembrar });
     return json({ papel: "escritorio", nome: usuario.nome, admin: usuario.papel === "admin" }, 200, {
-      "Set-Cookie": cookieSessao(token, "escritorio"),
+      "Set-Cookie": cookieSessao(token, "escritorio", lembrar),
     });
   });
 

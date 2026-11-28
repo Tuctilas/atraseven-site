@@ -1,5 +1,5 @@
 /**
- * escritorio/entrar.js | Login do escritório (e-mail e senha). O limite de
+ * escritorio/entrar.js | Login do escritório (e-mail e senha), com "Manter conectado neste computador" (30 dias). O limite de
  * tentativas é do servidor; aqui só aparece a mensagem.
  */
 import { html, useState } from "../preact.js";
@@ -8,6 +8,7 @@ import { api } from "../servicos.js";
 export function TelaEntrar({ aoEntrar, aviso = null }) {
   const [email, setEmail] = useState("");
   const [senha, setSenha] = useState("");
+  const [manter, setManter] = useState(false);
   const [erro, setErro] = useState(null);
   const [enviando, setEnviando] = useState(false);
 
@@ -16,7 +17,7 @@ export function TelaEntrar({ aoEntrar, aviso = null }) {
     setEnviando(true);
     setErro(null);
     try {
-      aoEntrar(await api.post("/api/escritorio/login", { email, senha }));
+      aoEntrar(await api.post("/api/escritorio/login", { email, senha, manter }));
     } catch (er) {
       setErro(er.message);
       setEnviando(false);
@@ -33,6 +34,10 @@ export function TelaEntrar({ aoEntrar, aviso = null }) {
       </label>
       <label class="campo"><span class="campo-rotulo">Senha</span>
         <input class="entrada" type="password" autocomplete="current-password" required value=${senha} onInput=${(e) => setSenha(e.currentTarget.value)} />
+      </label>
+      <label class="e-manter">
+        <input type="checkbox" checked=${manter} onChange=${(e) => setManter(e.currentTarget.checked)} />
+        <span>Manter conectado neste computador<br /><small class="dica">Fica 30 dias sem pedir a senha. Não marque em computador compartilhado.</small></span>
       </label>
       ${erro && html`<p class="erro" role="alert">${erro}</p>`}
       <button class="botao botao-principal" disabled=${enviando}>${enviando ? "Entrando…" : "Entrar"}</button>
