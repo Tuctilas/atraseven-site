@@ -291,3 +291,26 @@ Decisões que não devem ser desfeitas:
 | `servidor/app.js` | `X-Tecnico` conferido uma vez, antes da rota, em toda escrita do tablet | Nenhuma rota nova esquece de identificar o técnico |
 | `migrations/` | `id_local` único em relatórios, peças, horas e fotos | A fila do tablet reenvia quando a rede falha; sem isso, cada reenvio vira uma duplicata |
 | `servidor/rotas/tablets.js` | Cada erro de ativação conta contra todos os códigos válidos (5 erros invalidam) | Torna o chute do código inviável. Efeito colateral aceito: qualquer pessoa pode invalidar os códigos pendentes errando 5 vezes; basta o escritório gerar outro código |
+| `sistema/js/fila.js` | Toda alteração do tablet passa pela fila no `localStorage` e só sai quando a API confirma | A rede do galpão falha; fechar o app ou perder o sinal não pode perder o que o técnico preencheu |
+| `sistema/js/` | Criações mandam `id_local`; a fila manda o `X-Tecnico` de quem fez a alteração | Reenviar não duplica, e a autoria fica certa mesmo se outro técnico pegar o tablet antes de a alteração subir |
+| `scripts/copiar-vendor.mjs` | Preact e htm em `sistema/vendor/`, com o import de `preact` reescrito | Sem CDN e sem import map: a CSP de `/sistema` não aceita script inline |
+| `_headers` | `/sistema/*` desliga (`!`) a CSP e a Permissions-Policy do site e põe as próprias | O site bloqueia a câmera; sem o `!` o navegador aplicaria as duas CSPs juntas |
+| `sistema/sw.js` | Service worker só para `/sistema/`, rede primeiro | Versão nova chega sempre que há internet; a `/api` nunca vem do cache |
+
+### App do tablet (`/sistema`)
+
+Para testar localmente:
+
+```bash
+npm run sistema:migrar-local   # esquema do D1 local
+npm run sistema:semear-local   # dados de exemplo (também renova o código do tablet)
+npm run sistema:dev            # monta public/ e sobe site + API + app
+```
+
+Abra `http://localhost:8788/sistema/` e ative com o código **123456**. Os dados de exemplo trazem os técnicos João, Maria e Pedro, o tipo "Coroa e sem-fim" com 8 itens, o cliente "Mineradora Alfa" com um equipamento, e o usuário do escritório `teste@atraseven.local` / `senha-local-123` (só no banco local).
+
+- Se o D1 local foi criado antes da coluna `id_local` (commit `8a47307`), apague `.wrangler/state/v3/d1` e `.wrangler/state/v3/r2` e rode `npm run sistema:migrar-local` de novo.
+- O app roda sem build: os arquivos de `sistema/` vão como estão. Depois de mudar algo em `sistema/`, `node build.mjs` (ou `npm run sistema:dev`) atualiza `public/sistema/`, que é comitada.
+- Para atualizar o Preact ou o htm: mude a versão no `package.json`, rode `npm install` e `npm run sistema:vendor`.
+- Os ícones saem de `npm run sistema:icones`.
+- O painel de navegador embutido do Claude não registra service worker. Para conferir o PWA, use o Chrome ou o Edge.

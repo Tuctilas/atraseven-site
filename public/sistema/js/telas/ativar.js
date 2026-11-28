@@ -1,0 +1,49 @@
+/**
+ * telas/ativar.js | Primeira vez do tablet: o escritório gera um código de
+ * 6 dígitos e o técnico digita aqui. O servidor devolve a credencial
+ * (cookie de 365 dias).
+ */
+import { html, useState } from "../preact.js";
+import { api } from "../servicos.js";
+
+export function TelaAtivar({ aoAtivar, aviso = null }) {
+  const [codigo, setCodigo] = useState("");
+  const [erro, setErro] = useState(null);
+  const [enviando, setEnviando] = useState(false);
+
+  async function ativar(evento) {
+    evento.preventDefault();
+    setEnviando(true);
+    setErro(null);
+    try {
+      aoAtivar(await api.post("/api/tablets/ativar", { codigo }));
+    } catch (e) {
+      setErro(e.message);
+      setEnviando(false);
+    }
+  }
+
+  return html`<main class="tela tela-estreita">
+    <div class="marca"><img src="/favicon.svg" alt="" width="56" height="56" /><span>ATRA <b>SEVEN</b></span></div>
+    <h1 class="titulo-tela">Ativar tablet</h1>
+    ${aviso && html`<p class="alerta" role="alert">${aviso}</p>`}
+    <p>Peça ao escritório o código de 6 dígitos para autorizar este tablet.</p>
+    <form onSubmit=${ativar} class="formulario">
+      <label class="campo">
+        <span class="campo-rotulo">Código</span>
+        <input
+          class="entrada entrada-codigo"
+          inputmode="numeric"
+          autocomplete="one-time-code"
+          maxlength="6"
+          pattern="[0-9]{6}"
+          required
+          value=${codigo}
+          onInput=${(e) => setCodigo(e.currentTarget.value.replace(/\D/g, "").slice(0, 6))}
+        />
+      </label>
+      ${erro && html`<p class="erro" role="alert">${erro}</p>`}
+      <button class="botao botao-principal" disabled=${enviando || codigo.length !== 6}>${enviando ? "Ativando…" : "Ativar"}</button>
+    </form>
+  </main>`;
+}
