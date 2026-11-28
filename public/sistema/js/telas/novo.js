@@ -8,7 +8,7 @@ import { api, novoIdLocal } from "../servicos.js";
 import { query } from "../api.js";
 import { nomeEquipamento, ROTULO_STATUS } from "../formato.js";
 import { caminhoRelatorio } from "../rotas.js";
-import { useCarga, Cabecalho, Carregando, ErroCarga, irPara } from "../componentes.js";
+import { useCarga, Cabecalho, Carregando, ErroCarga, irPara, textoErro } from "../componentes.js";
 
 export function TelaNovo() {
   const [cliente, setCliente] = useState(null);
@@ -38,9 +38,6 @@ export function TelaNovo() {
     ${passo === 3 && html`<${PassoOs} equipamento=${equipamento} idLocal=${idLocal} />`}
   </div>`;
 }
-
-/** Erros de campo da API ("campos") viram texto embaixo do formulário. */
-const textoErro = (e) => (e.campos ? Object.entries(e.campos).map(([c, m]) => `${c}: ${m}`).join("; ") : e.message);
 
 function PassoCliente({ aoEscolher }) {
   const [busca, setBusca] = useState("");

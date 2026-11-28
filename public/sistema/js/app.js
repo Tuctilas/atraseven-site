@@ -1,7 +1,9 @@
 /**
- * app.js | Raiz do app do tablet: confere a sessão, pede o técnico e
- * escolhe a tela pela rota. Também liga a fila às telas de entrada
- * (sessão perdida → Ativar; técnico inválido → Quem é você?).
+ * app.js | Raiz do sistema (/sistema): confere a sessão e abre o app do
+ * tablet ou o do escritório. Sem sessão: "Ativar tablet", ou o login do
+ * escritório em #/entrar. No tablet, pede o técnico, escolhe a tela pela
+ * rota e liga as filas às telas de entrada (sessão perdida → Ativar;
+ * técnico inválido → Quem é você?).
  */
 import { html, render, useState, useEffect, useRef } from "./preact.js";
 import { api, eventos, fila, filaFotos, tecnico, avisar } from "./servicos.js";
@@ -12,23 +14,31 @@ import { TelaInicio } from "./telas/inicio.js";
 import { TelaNovo } from "./telas/novo.js";
 import { TelaRelatorio } from "./telas/relatorio.js";
 import { TelaHistorico } from "./telas/historico.js";
+import { TelaEntrar } from "./escritorio/entrar.js";
+import { AppEscritorio } from "./escritorio/app.js";
+
+const AVISO_PERDA = {
+  tablet: "Este tablet não está mais autorizado. Peça um novo código ao escritório. O que não foi salvo continua guardado e sobe depois da ativação.",
+  escritorio: "Sua sessão expirou. Entre novamente.",
+};
 
 function App() {
   const rota = useRota();
   // undefined: carregando · null: sem sessão · { papel, nome }
   const [sessao, setSessao] = useState(undefined);
   const [erroSessao, setErroSessao] = useState(null);
-  const [perdeuSessao, setPerdeuSessao] = useState(false);
-  // O aviso de "não está mais autorizado" só faz sentido se já havia sessão
-  // (o 401 da primeira consulta de um tablet novo também dispara o evento).
-  const teveSessao = useRef(false);
+  // Papel da sessão que caiu ("tablet" | "escritorio"), para o aviso certo.
+  const [perdeuSessao, setPerdeuSessao] = useState(null);
+  // O aviso só faz sentido se já havia sessão (o 401 da primeira consulta
+  // de um aparelho novo também dispara o evento).
+  const papelAtual = useRef(null);
   const [tec, setTec] = useState(() => tecnico.obter());
 
   async function carregarSessao() {
     setErroSessao(null);
     try {
       const s = await api.get("/api/sessao");
-      teveSessao.current = true;
+      papelAtual.current = s.papel;
       setSessao(s);
     } catch (erro) {
       if (erro.codigo === "sem_sessao") setSessao(null);
@@ -39,7 +49,13 @@ function App() {
   useEffect(() => {
     carregarSessao();
     const perdeu = () => {
-      if (teveSessao.current) setPerdeuSessao(true);
+      // Várias requisições podem receber o 401 juntas: só a primeira conta
+      // (as outras apagariam o aviso).
+      if (papelAtual.current) {
+        setPerdeuSessao(papelAtual.current);
+        if (papelAtual.current === "escritorio") irPara("#/entrar");
+        papelAtual.current = null;
+      }
       setSessao(null);
     };
     eventos.addEventListener("sessao-perdida", perdeu);
@@ -65,13 +81,28 @@ function App() {
   if (erroSessao) return html`<${ErroCarga} erro=${erroSessao} tentarDeNovo=${carregarSessao} />`;
   if (sessao === undefined) return html`<${Carregando} />`;
 
+  /** Entrou (tablet ativado ou login do escritório). */
+  const entrou = (s) => {
+    setPerdeuSessao(null);
+    papelAtual.current = s.papel;
+    setSessao(s);
+  };
+
+  if (sessao === null && location.hash.startsWith("#/entrar")) {
+    return html`<${TelaEntrar}
+      aviso=${perdeuSessao === "escritorio" ? AVISO_PERDA.escritorio : null}
+      aoEntrar=${(s) => {
+        entrou(s);
+        irPara("#/relatorios");
+      }}
+    />`;
+  }
+
   if (sessao === null) {
     return html`<${TelaAtivar}
-      aviso=${perdeuSessao ? "Este tablet não está mais autorizado. Peça um novo código ao escritório. O que não foi salvo continua guardado e sobe depois da ativação." : null}
+      aviso=${perdeuSessao === "tablet" ? AVISO_PERDA.tablet : null}
       aoAtivar=${(s) => {
-        setPerdeuSessao(false);
-        teveSessao.current = true;
-        setSessao(s);
+        entrou(s);
         fila.retomar();
         filaFotos.acordar();
         irPara("#/quem");
@@ -80,10 +111,14 @@ function App() {
   }
 
   if (sessao.papel === "escritorio") {
-    return html`<main class="tela tela-estreita">
-      <h1 class="titulo-tela">Área do escritório</h1>
-      <p>As telas do escritório ainda estão sendo feitas. Por enquanto, este endereço é usado pelos tablets do galpão.</p>
-    </main>`;
+    return html`<${AppEscritorio}
+      sessao=${sessao}
+      aoSair=${() => {
+        papelAtual.current = null;
+        setSessao(null);
+        irPara("#/entrar");
+      }}
+    />`;
   }
 
   if (!tec || rota.nome === "quem") {

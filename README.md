@@ -298,6 +298,9 @@ Decisões que não devem ser desfeitas:
 | `sistema/sw.js` | Service worker só para `/sistema/`, rede primeiro | Versão nova chega sempre que há internet; a `/api` nunca vem do cache |
 | `sistema/js/relatorio-local.js` | Toda alteração do relatório passa por `aplicarAlteracao` (a mesma que vai para a fila), e ao abrir o relatório a fila é reaplicada sobre o que vem do servidor | Uma regra só para mostrar a alteração na hora e depois de recarregar; sem isso, o que ainda não subiu some da tela e o técnico lança de novo (duplica) |
 | `sistema/js/api.js` | Toda requisição tem tempo limite (30 s; foto, 2 min) | Uma requisição pendurada no Wi-Fi do galpão travaria a fila do relatório para sempre |
+| `sistema/js/escritorio/relatorio.js` | "Imprimir" carrega todas as fotos antes de chamar `print()` | As fotos carregam só quando aparecem na tela; sem isso, saem em branco no PDF |
+| `sistema/js/escritorio/app.js` | O menu reconta os não vistos a cada troca de tela e ao abrir um relatório | Abrir o relatório é o que o marca como visto; contar só de minuto em minuto deixava o número errado |
+| `playwright.config.mjs` | E2E no Edge do PC (`channel: "msedge"`), com banco próprio em `.wrangler/e2e` | Nada de navegador baixado, e os testes nunca mexem no banco de desenvolvimento |
 
 ### App do tablet (`/sistema`)
 
@@ -316,3 +319,10 @@ Abra `http://localhost:8788/sistema/` e ative com o código **123456**. Os dados
 - Para atualizar o Preact ou o htm: mude a versão no `package.json`, rode `npm install` e `npm run sistema:vendor`.
 - Os ícones saem de `npm run sistema:icones`.
 - O painel de navegador embutido do Claude não registra service worker. Para conferir o PWA, use o Chrome ou o Edge.
+
+### App do escritório e testes E2E
+
+- No PC, abra `/sistema/#/entrar` (ou o link "É do escritório?" da tela de ativação). Localmente, entre com `teste@atraseven.local` / `senha-local-123`.
+- O menu mostra quantos relatórios enviados ainda não foram abertos. Os filtros da lista ficam no endereço: dá para recarregar e guardar nos favoritos.
+- "Imprimir / Salvar PDF", no relatório, usa a impressão do navegador com uma folha própria (marca no topo, sem menu, fotos em grade).
+- `npm run e2e` roda o caminho completo no Edge do PC (Playwright, sem baixar navegador): o escritório autoriza um tablet, dois tablets preenchem e enviam o mesmo relatório, e o escritório recebe e reabre. Ele sobe um servidor próprio na porta 8799, com banco em `.wrangler/e2e`, recriado a cada execução.

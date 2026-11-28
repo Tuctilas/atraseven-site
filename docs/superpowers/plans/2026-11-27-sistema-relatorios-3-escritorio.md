@@ -826,9 +826,13 @@ function App() {
   useEffect(() => {
     carregarSessao();
     const perdeu = () => {
-      setPerdeuSessao(papelAtual.current);
-      if (papelAtual.current === "escritorio") irPara("#/entrar");
-      papelAtual.current = null;
+      // Várias requisições podem receber o 401 juntas: só a primeira conta
+      // (as outras apagariam o aviso).
+      if (papelAtual.current) {
+        setPerdeuSessao(papelAtual.current);
+        if (papelAtual.current === "escritorio") irPara("#/entrar");
+        papelAtual.current = null;
+      }
       setSessao(null);
     };
     eventos.addEventListener("sessao-perdida", perdeu);
