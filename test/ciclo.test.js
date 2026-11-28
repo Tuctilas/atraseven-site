@@ -27,6 +27,7 @@ describe("enviar", () => {
     expect(r.status).toBe(422);
     expect(r.dados).toEqual({
       erro: "Ainda falta preencher alguns itens.",
+      codigo: "incompleto",
       faltando: [
         { tipo: "item", id: rel.itens[1].id, secao: "Engrenagens", rotulo: "Folga coroa/sem-fim" },
         { tipo: "item", id: rel.itens[2].id, secao: "Geral", rotulo: "Parecer técnico" },

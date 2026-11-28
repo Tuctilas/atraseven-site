@@ -1,5 +1,9 @@
 -- 0001_inicial.sql | Esquema inicial do sistema de relatórios de manutenção.
 -- Datas em ISO-8601 UTC (TEXT). Booleanos como INTEGER 0/1.
+-- id_local (relatorios, fotos, pecas, horas): identificador que o tablet
+-- gera ao criar o registro. Se a fila do tablet reenviar a mesma criação
+-- (a resposta se perdeu), o servidor devolve o registro que já existe em vez
+-- de duplicar. UNIQUE aceita vários NULL (registros criados sem id_local).
 
 CREATE TABLE clientes (
   id            INTEGER PRIMARY KEY,
@@ -100,6 +104,7 @@ CREATE TABLE tentativas (
 
 CREATE TABLE relatorios (
   id                  INTEGER PRIMARY KEY,
+  id_local            TEXT UNIQUE,
   numero_os           TEXT NOT NULL,
   equipamento_id      INTEGER NOT NULL REFERENCES equipamentos(id),
   tipo_id             INTEGER NOT NULL REFERENCES tipos_redutor(id),
@@ -140,6 +145,7 @@ CREATE INDEX idx_relatorio_itens_relatorio ON relatorio_itens(relatorio_id, orde
 CREATE TABLE fotos (
   id           INTEGER PRIMARY KEY,
   relatorio_id INTEGER NOT NULL REFERENCES relatorios(id),
+  id_local     TEXT UNIQUE,
   r2_chave     TEXT NOT NULL UNIQUE,
   mime         TEXT NOT NULL,
   etapa        TEXT NOT NULL CHECK (etapa IN ('chegada', 'desmontagem', 'dano', 'montagem', 'outro')),
@@ -153,6 +159,7 @@ CREATE INDEX idx_fotos_relatorio ON fotos(relatorio_id);
 CREATE TABLE pecas (
   id             INTEGER PRIMARY KEY,
   relatorio_id   INTEGER NOT NULL REFERENCES relatorios(id),
+  id_local       TEXT UNIQUE,
   descricao      TEXT NOT NULL,
   quantidade     REAL NOT NULL,
   situacao       TEXT NOT NULL CHECK (situacao IN ('trocada', 'necessaria')),
@@ -165,6 +172,7 @@ CREATE INDEX idx_pecas_relatorio ON pecas(relatorio_id);
 CREATE TABLE horas (
   id           INTEGER PRIMARY KEY,
   relatorio_id INTEGER NOT NULL REFERENCES relatorios(id),
+  id_local     TEXT UNIQUE,
   tecnico_id   INTEGER NOT NULL REFERENCES tecnicos(id),
   data         TEXT NOT NULL,
   horas        REAL NOT NULL,

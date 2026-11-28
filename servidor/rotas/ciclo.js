@@ -6,7 +6,6 @@
  */
 import { json, lerJson, ErroHttp, agoraIso } from "../http.js";
 import { opcao, idDaRota } from "../validar.js";
-import { tecnicoAtual } from "../tecnico.js";
 import { relatorioOu404, relatorioEditavel, evento } from "../relatorio-base.js";
 
 const PROXIMO = { enviado: "recebido", recebido: "orcado" };
@@ -25,8 +24,7 @@ const naoEditavel = () => new ErroHttp(409, "Este relatório não está mais em 
 
 export function registrar(add) {
   add("POST", "/api/relatorios/:id/enviar", ["tablet"], async (ctx) => {
-    const { env } = ctx;
-    const tecnico = await tecnicoAtual(ctx);
+    const { env, tecnico } = ctx;
     const id = idDaRota(ctx.params.id);
     const r = await relatorioEditavel(env, id);
 
@@ -34,7 +32,7 @@ export function registrar(add) {
     if (!r.numero_os) faltando.push({ tipo: "campo", campo: "numero_os", rotulo: "Nº da OS" });
     const { results } = await env.DB.prepare(ITENS_FALTANDO).bind(id).all();
     faltando.push(...results.map((i) => ({ tipo: "item", id: i.id, secao: i.secao, rotulo: i.rotulo })));
-    if (faltando.length) throw new ErroHttp(422, "Ainda falta preencher alguns itens.", { faltando });
+    if (faltando.length) throw new ErroHttp(422, "Ainda falta preencher alguns itens.", { codigo: "incompleto", faltando });
 
     const agora = agoraIso();
     const atualizado = await env.DB.prepare(
@@ -54,7 +52,9 @@ export function registrar(add) {
     if (PROXIMO[r.status] !== novo) {
       throw new ErroHttp(409, "Mudança de status não permitida.", { codigo: "transicao_invalida", status_atual: r.status });
     }
-    const atualizado = await env.DB.prepare("UPDATE relatorios SET status = ? WHERE id = ? AND status = ?").bind(novo, id, r.status).run();
+    const atualizado = await env.DB.prepare("UPDATE relatorios SET status = ?, atualizado_em = ? WHERE id = ? AND status = ?")
+      .bind(novo, agoraIso(), id, r.status)
+      .run();
     if (atualizado.meta.changes !== 1) {
       throw new ErroHttp(409, "O relatório mudou enquanto você mexia. Recarregue.", { codigo: "transicao_invalida" });
     }
@@ -69,9 +69,10 @@ export function registrar(add) {
       throw new ErroHttp(409, "O relatório já está em andamento.", { codigo: "transicao_invalida", status_atual: r.status });
     }
     const atualizado = await env.DB.prepare(
-      `UPDATE relatorios SET status = 'em_andamento', enviado_por = NULL, enviado_em = NULL, visto_escritorio_em = NULL
+      `UPDATE relatorios SET status = 'em_andamento', enviado_por = NULL, enviado_em = NULL, visto_escritorio_em = NULL,
+         atualizado_em = ?
        WHERE id = ? AND status = ?`
-    ).bind(id, r.status).run();
+    ).bind(agoraIso(), id, r.status).run();
     if (atualizado.meta.changes !== 1) {
       throw new ErroHttp(409, "O relatório mudou enquanto você mexia. Recarregue.", { codigo: "transicao_invalida" });
     }

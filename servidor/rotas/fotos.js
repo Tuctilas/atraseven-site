@@ -4,9 +4,8 @@
  * chave é gerada pelo servidor e o download só sai pela API autenticada.
  */
 import { json, ErroHttp, lerJson, agoraIso } from "../http.js";
-import { texto, opcao, idDaRota, erroCampo, exigirAlgo, presente } from "../validar.js";
-import { stmtAtualizar, primeiroOu404 } from "../db.js";
-import { tecnicoAtual } from "../tecnico.js";
+import { texto, opcao, idDaRota, erroCampo, exigirAlgo, presente, idLocal } from "../validar.js";
+import { stmtAtualizar, primeiroOu404, jaGravado } from "../db.js";
 import { relatorioEditavel, tocar, CONSULTA_FOTOS, urlFoto } from "../relatorio-base.js";
 
 const EXTENSAO = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" };
@@ -34,10 +33,11 @@ const fotoParaResposta = async (env, id) => {
 
 export function registrar(add) {
   add("POST", "/api/relatorios/:id/fotos", ["tablet"], async (ctx) => {
-    const { env, request } = ctx;
-    const tecnico = await tecnicoAtual(ctx);
+    const { env, request, tecnico } = ctx;
     const id = idDaRota(ctx.params.id);
-    await relatorioEditavel(env, id);
+    // Recusa antes de ler o corpo inteiro (o Content-Length do multipart
+    // inclui as bordas, por isso a folga de 64 KB).
+    if (Number(request.headers.get("Content-Length")) > MAX_BYTES + 64 * 1024) throw new ErroHttp(413, "A foto passa de 5 MB.");
 
     let form;
     try {
@@ -45,6 +45,11 @@ export function registrar(add) {
     } catch {
       throw new ErroHttp(400, "Envio de foto inválido.");
     }
+    const chaveLocal = idLocal({ id_local: form.get("id_local") });
+    const repetida = await jaGravado(env, "fotos", chaveLocal, id);
+    if (repetida) return json(await fotoParaResposta(env, repetida));
+
+    await relatorioEditavel(env, id);
     const arquivo = form.get("arquivo");
     if (!arquivo || typeof arquivo === "string") throw erroCampo("arquivo", "obrigatório");
     const etapa = opcao({ etapa: form.get("etapa") }, "etapa", ETAPAS, { obrigatorio: true });
@@ -56,19 +61,29 @@ export function registrar(add) {
     if (!mime || mime !== arquivo.type) throw new ErroHttp(415, FORMATO_NAO_ACEITO);
 
     const { n } = await env.DB.prepare("SELECT COUNT(*) AS n FROM fotos WHERE relatorio_id = ?").bind(id).first();
-    if (n >= MAX_FOTOS) throw new ErroHttp(409, "Limite de 60 fotos por relatório.");
+    if (n >= MAX_FOTOS) throw new ErroHttp(409, "Limite de 60 fotos por relatório.", { codigo: "limite_fotos" });
 
     const chave = `relatorios/${id}/${crypto.randomUUID()}.${EXTENSAO[mime]}`;
     await env.FOTOS.put(chave, bytes, { httpMetadata: { contentType: mime } });
     let nova;
     try {
-      nova = await env.DB.prepare(
-        "INSERT INTO fotos (relatorio_id, r2_chave, mime, etapa, legenda, bytes, enviado_por, criado_em) VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id"
-      ).bind(id, chave, mime, etapa, legenda, bytes.length, tecnico.id, agoraIso()).first();
-      await tocar(env, id, tecnico.id).run();
+      // Mesma transação: ou grava a foto e marca o relatório, ou nenhum dos dois.
+      const [inserida] = await env.DB.batch([
+        env.DB.prepare(
+          `INSERT INTO fotos (relatorio_id, id_local, r2_chave, mime, etapa, legenda, bytes, enviado_por, criado_em)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id_local) DO NOTHING RETURNING id`
+        ).bind(id, chaveLocal, chave, mime, etapa, legenda, bytes.length, tecnico.id, agoraIso()),
+        tocar(env, id, tecnico.id),
+      ]);
+      nova = inserida.results[0];
     } catch (erro) {
       await env.FOTOS.delete(chave);
       throw erro;
+    }
+    if (!nova) {
+      // Dois reenvios simultâneos: o outro gravou primeiro; este objeto sobra.
+      await env.FOTOS.delete(chave);
+      return json(await fotoParaResposta(env, await jaGravado(env, "fotos", chaveLocal, id)));
     }
     return json(await fotoParaResposta(env, nova.id), 201);
   });
@@ -87,8 +102,7 @@ export function registrar(add) {
   });
 
   add("PATCH", "/api/fotos/:id", ["tablet"], async (ctx) => {
-    const { env } = ctx;
-    const tecnico = await tecnicoAtual(ctx);
+    const { env, tecnico } = ctx;
     const foto = await fotoOu404(env, idDaRota(ctx.params.id));
     await relatorioEditavel(env, foto.relatorio_id);
     const dados = await lerJson(ctx.request);
@@ -100,8 +114,7 @@ export function registrar(add) {
   });
 
   add("DELETE", "/api/fotos/:id", ["tablet"], async (ctx) => {
-    const { env } = ctx;
-    const tecnico = await tecnicoAtual(ctx);
+    const { env, tecnico } = ctx;
     const foto = await fotoOu404(env, idDaRota(ctx.params.id));
     await relatorioEditavel(env, foto.relatorio_id);
     await env.DB.batch([env.DB.prepare("DELETE FROM fotos WHERE id = ?").bind(foto.id), tocar(env, foto.relatorio_id, tecnico.id)]);

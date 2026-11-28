@@ -41,7 +41,7 @@ export async function relatorioEditavel(env, id) {
     const mensagem = r.enviado_por_nome
       ? `Este relatório já foi enviado por ${r.enviado_por_nome}.`
       : "Este relatório não está mais em andamento.";
-    throw new ErroHttp(409, mensagem, { codigo: "nao_editavel" });
+    throw new ErroHttp(409, mensagem, { codigo: "nao_editavel", status_atual: r.status });
   }
   return r;
 }

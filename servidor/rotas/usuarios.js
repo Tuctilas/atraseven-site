@@ -34,7 +34,7 @@ export function registrar(add) {
     const email = emailValido(dados);
     const senha = senhaValida(dados);
     const existe = await env.DB.prepare("SELECT 1 FROM usuarios_escritorio WHERE email = ?").bind(email).first();
-    if (existe) throw new ErroHttp(409, "Já existe um usuário com este e-mail.");
+    if (existe) throw new ErroHttp(409, "Já existe um usuário com este e-mail.", { codigo: "email_em_uso" });
     const { hash, salt } = await hashSenha(senha);
     const novo = await env.DB.prepare(
       `INSERT INTO usuarios_escritorio (nome, email, senha_hash, senha_salt, ativo, criado_em) VALUES (?, ?, ?, ?, 1, ?) RETURNING ${CAMPOS}`
@@ -57,7 +57,7 @@ export function registrar(add) {
     }
     if (presente(dados, "ativo")) {
       const ativo = booleano(dados, "ativo");
-      if (!ativo && id === sessao.refId) throw new ErroHttp(409, "Você não pode desativar o próprio usuário.");
+      if (!ativo && id === sessao.refId) throw new ErroHttp(409, "Você não pode desativar o próprio usuário.", { codigo: "proprio_usuario" });
       valores.ativo = ativo ? 1 : 0;
       if (!ativo) derrubarOutrasSessoes = true;
     }

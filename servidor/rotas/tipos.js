@@ -30,7 +30,7 @@ async function tipoComItens(env, id) {
 
 async function nomeLivre(env, nome, ignorarId = 0) {
   const outro = await env.DB.prepare("SELECT id FROM tipos_redutor WHERE nome = ? AND id <> ?").bind(nome, ignorarId).first();
-  if (outro) throw new ErroHttp(409, "Já existe um tipo com este nome.");
+  if (outro) throw new ErroHttp(409, "Já existe um tipo com este nome.", { codigo: "nome_em_uso" });
 }
 
 /** Medida exige unidade; os outros formatos não têm unidade. */

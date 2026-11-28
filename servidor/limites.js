@@ -4,13 +4,6 @@
  */
 import { agoraIso } from "./http.js";
 
-export async function estaBloqueado(env, chave, maximo, janelaMs) {
-  const t = await env.DB.prepare("SELECT janela_inicio, contagem FROM tentativas WHERE chave = ?").bind(chave).first();
-  if (!t) return false;
-  if (Date.parse(t.janela_inicio) + janelaMs <= Date.now()) return false;
-  return t.contagem >= maximo;
-}
-
 /**
  * Conta a tentativa ANTES de verificar e devolve a contagem nova. Como o
  * incremento é atômico no banco, N tentativas simultâneas recebem N

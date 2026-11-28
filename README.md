@@ -242,7 +242,8 @@ Turnstile (`script-src` e `frame-src`).
 
 Sistema interno para a equipe do galpão (tablets) montar relatórios de
 manutenção que o escritório recebe e acompanha. Desenho completo em
-`docs/superpowers/specs/2026-11-27-sistema-relatorios-manutencao-design.md`.
+`docs/superpowers/specs/2026-11-27-sistema-relatorios-manutencao-design.md`;
+contrato da API (rotas, respostas, erros) em `docs/sistema-api.md`.
 
 | Pasta | O quê |
 |---|---|
@@ -266,6 +267,15 @@ npm run sistema:dev           # site + API em http://localhost:8788
 > atraseven-sistema`) e troque o ID. Um deploy com o ID provisório falha e
 > derruba a publicação do site junto.
 
+> **Deploys de preview usam o banco de produção.** No Pages, o D1 e o R2
+> declarados no `wrangler.toml` valem para produção **e** para os previews
+> (todo push em branch que não é a `main`). Ou seja: depois de trocar o
+> `database_id` pelo real, testar um branch no preview grava relatórios,
+> fotos e tentativas de verdade. Antes de usar preview com o sistema, crie um
+> D1 e um bucket só para isso e declare-os em `[env.preview]` no
+> `wrangler.toml` (com `[[env.preview.d1_databases]]` e
+> `[[env.preview.r2_buckets]]`).
+
 Decisões que não devem ser desfeitas:
 
 | Onde | Regra | Por quê |
@@ -278,4 +288,6 @@ Decisões que não devem ser desfeitas:
 | `servidor/rotas/sessao.js` | PBKDF2 roda mesmo com e-mail inexistente | Tempo de resposta igual não revela quais e-mails existem |
 | `servidor/rotas/relatorios.js` | Checklist copiado na criação do relatório | Editar o modelo não pode mudar relatórios antigos |
 | `servidor/limites.js` | A tentativa é contada antes de verificar; login certo devolve a vaga do IP | Requisições simultâneas não furam o limite, e o escritório que sai por um IP só não se tranca |
+| `servidor/app.js` | `X-Tecnico` conferido uma vez, antes da rota, em toda escrita do tablet | Nenhuma rota nova esquece de identificar o técnico |
+| `migrations/` | `id_local` único em relatórios, peças, horas e fotos | A fila do tablet reenvia quando a rede falha; sem isso, cada reenvio vira uma duplicata |
 | `servidor/rotas/tablets.js` | Cada erro de ativação conta contra todos os códigos válidos (5 erros invalidam) | Torna o chute do código inviável. Efeito colateral aceito: qualquer pessoa pode invalidar os códigos pendentes errando 5 vezes; basta o escritório gerar outro código |

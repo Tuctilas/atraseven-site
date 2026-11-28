@@ -86,6 +86,25 @@ export function idDaRota(valor) {
   return Number(valor);
 }
 
+/** ?pagina= da URL: inteiro de 1 a 100 000; qualquer outra coisa vira 1. */
+export function pagina(url) {
+  const n = Number.parseInt(url.searchParams.get("pagina") || "1", 10);
+  return Number.isInteger(n) && n >= 1 && n <= 100000 ? n : 1;
+}
+
+/**
+ * id_local: identificador que o tablet gera para cada criação (um UUID).
+ * Opcional; quando vem, o reenvio da mesma criação não duplica nada.
+ */
+export function idLocal(dados) {
+  const v = dados.id_local;
+  if (vazio(v)) return null;
+  if (typeof v !== "string" || !/^[A-Za-z0-9-]{8,64}$/.test(v)) {
+    throw erroCampo("id_local", "use de 8 a 64 letras, números ou hífens (ex.: um UUID)");
+  }
+  return v;
+}
+
 export function exigirAlgo(valores) {
   if (Object.keys(valores).length === 0) throw new ErroHttp(400, "Nada para salvar.");
   return valores;

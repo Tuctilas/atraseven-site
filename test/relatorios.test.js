@@ -69,9 +69,9 @@ describe("listar relatórios", () => {
     const lista = (q) => chamar("GET", `/api/relatorios${q}`, { cookie: c.escritorio.cookie });
 
     expect((await lista("")).dados).toMatchObject({ total: 2, pagina: 1, por_pagina: 50 });
-    expect((await lista("?status=enviado")).dados.itens.map((r) => r.numero_os)).toEqual(["OS-2"]);
+    expect((await lista("?status=enviado")).dados.relatorios.map((r) => r.numero_os)).toEqual(["OS-2"]);
     expect((await lista(`?cliente_id=${c.clienteId}`)).dados.total).toBe(2);
-    expect((await lista("?os=OS-1")).dados.itens.map((r) => r.numero_os)).toEqual(["OS-1"]);
+    expect((await lista("?os=OS-1")).dados.relatorios.map((r) => r.numero_os)).toEqual(["OS-1"]);
     expect((await lista("?q=mineradora")).dados.total).toBe(2);
     expect((await lista("?q=SN-123")).dados.total).toBe(2);
     expect((await lista("?q=inexistente")).dados.total).toBe(0);
@@ -81,7 +81,7 @@ describe("listar relatórios", () => {
   it("cada item da lista traz cliente, equipamento e técnicos", async () => {
     await novoRelatorio(c);
     const { dados } = await chamar("GET", "/api/relatorios", { cookie: c.tablet });
-    expect(dados.itens[0]).toMatchObject({
+    expect(dados.relatorios[0]).toMatchObject({
       numero_os: "OS-1001",
       cliente_nome: "Mineradora Alfa",
       fabricante: "SEW",
@@ -117,7 +117,7 @@ describe("listar relatórios", () => {
     for (let i = 0; i < 51; i++) await novoRelatorio(c, `OS-${i}`);
     const p2 = await chamar("GET", "/api/relatorios?pagina=2", { cookie: c.escritorio.cookie });
     expect(p2.dados).toMatchObject({ total: 51, pagina: 2 });
-    expect(p2.dados.itens).toHaveLength(1);
+    expect(p2.dados.relatorios).toHaveLength(1);
   });
 });
 
@@ -153,6 +153,6 @@ describe("obter e editar", () => {
     await env.DB.prepare("UPDATE relatorios SET status = 'enviado', enviado_por = ? WHERE id = ?").bind(c.tecnico, rel.id).run();
     const r = await chamar("PATCH", `/api/relatorios/${rel.id}`, { corpo: { observacoes: "x" }, cookie: c.tablet, tecnico: c.tecnico });
     expect(r.status).toBe(409);
-    expect(r.dados).toEqual({ erro: "Este relatório já foi enviado por João Técnico.", codigo: "nao_editavel" });
+    expect(r.dados).toEqual({ erro: "Este relatório já foi enviado por João Técnico.", codigo: "nao_editavel", status_atual: "enviado" });
   });
 });

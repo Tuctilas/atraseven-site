@@ -3,7 +3,7 @@
  * cadastram e editam (o galpão abre relatórios de clientes novos).
  */
 import { json, lerJson, agoraIso } from "../http.js";
-import { textos, idDaRota, exigirAlgo } from "../validar.js";
+import { textos, idDaRota, exigirAlgo, pagina } from "../validar.js";
 import { stmtAtualizar, primeiroOu404, padraoLike } from "../db.js";
 
 const CAMPOS = "id, nome, cnpj, cidade, contato, criado_em, atualizado_em";
@@ -13,7 +13,7 @@ const REGRAS = {
   cidade: { max: 80 },
   contato: { max: 200 },
 };
-const LIMITE = 200;
+const POR_PAGINA = 50;
 
 const buscar = (env, id) =>
   primeiroOu404(env, `SELECT ${CAMPOS} FROM clientes WHERE id = ?`, [id], "Cliente não encontrado.");
@@ -21,15 +21,15 @@ const buscar = (env, id) =>
 export function registrar(add) {
   add("GET", "/api/clientes", ["escritorio", "tablet"], async ({ env, url }) => {
     const q = (url.searchParams.get("q") || "").trim();
-    const stmt = q
-      ? env.DB.prepare(
-          `SELECT ${CAMPOS} FROM clientes
-           WHERE nome LIKE ?1 ESCAPE '\\' OR cnpj LIKE ?1 ESCAPE '\\' OR cidade LIKE ?1 ESCAPE '\\'
-           ORDER BY nome, id LIMIT ${LIMITE}`
-        ).bind(padraoLike(q))
-      : env.DB.prepare(`SELECT ${CAMPOS} FROM clientes ORDER BY nome, id LIMIT ${LIMITE}`);
-    const { results } = await stmt.all();
-    return json(results);
+    const where = q ? `WHERE nome LIKE ?1 ESCAPE '\\' OR cnpj LIKE ?1 ESCAPE '\\' OR cidade LIKE ?1 ESCAPE '\\'` : "";
+    const filtro = q ? [padraoLike(q)] : [];
+    const p = pagina(url);
+    const [lista, total] = await env.DB.batch([
+      env.DB.prepare(`SELECT ${CAMPOS} FROM clientes ${where} ORDER BY nome, id LIMIT ${POR_PAGINA} OFFSET ${(p - 1) * POR_PAGINA}`)
+        .bind(...filtro),
+      env.DB.prepare(`SELECT COUNT(*) AS total FROM clientes ${where}`).bind(...filtro),
+    ]);
+    return json({ clientes: lista.results, total: total.results[0].total, pagina: p, por_pagina: POR_PAGINA });
   });
 
   add("GET", "/api/clientes/:id", ["escritorio", "tablet"], async ({ env, params }) => json(await buscar(env, idDaRota(params.id))));

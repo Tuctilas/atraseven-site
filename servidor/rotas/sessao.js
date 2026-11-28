@@ -26,7 +26,7 @@ export function registrar(add) {
     const nIp = await registrarTentativa(env, chaveIp, QUINZE_MIN);
     const nEmail = await registrarTentativa(env, chaveEmail, QUINZE_MIN);
     if (nIp > MAX_FALHAS || nEmail > MAX_FALHAS) {
-      throw new ErroHttp(429, "Muitas tentativas. Aguarde 15 minutos e tente de novo.");
+      throw new ErroHttp(429, "Muitas tentativas. Aguarde 15 minutos e tente de novo.", { codigo: "muitas_tentativas" });
     }
 
     const usuario = await env.DB.prepare(

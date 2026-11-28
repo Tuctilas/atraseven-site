@@ -21,6 +21,21 @@ export async function primeiroOu404(env, sql, params, mensagem = "Não encontrad
   return linha;
 }
 
+/**
+ * Reenvio da fila do tablet: se esta criação (id_local) já foi gravada,
+ * devolve o id dela; senão, null. Com relatorioId, o registro precisa ser
+ * do mesmo relatório (um id_local repetido em outro relatório é erro do app).
+ */
+export async function jaGravado(env, tabela, idLocal, relatorioId = null) {
+  if (!idLocal) return null;
+  const linha = await env.DB.prepare(`SELECT * FROM ${tabela} WHERE id_local = ?`).bind(idLocal).first();
+  if (!linha) return null;
+  if (relatorioId !== null && linha.relatorio_id !== relatorioId) {
+    throw new ErroHttp(409, "Este identificador já foi usado em outro relatório.", { codigo: "id_local_em_uso" });
+  }
+  return linha.id;
+}
+
 /** Padrão para LIKE com os curingas do usuário escapados. Use com ESCAPE '\'. */
 export const padraoLike = (q) => `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
 

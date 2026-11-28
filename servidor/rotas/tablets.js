@@ -35,7 +35,7 @@ export function registrar(add) {
     const chave = `ativar-ip:${ipDe(request)}`;
     const nIp = await registrarTentativa(env, chave, UMA_HORA);
     if (nIp > MAX_TENTATIVAS_IP) {
-      throw new ErroHttp(429, "Muitas tentativas. Aguarde uma hora e tente de novo.");
+      throw new ErroHttp(429, "Muitas tentativas. Aguarde uma hora e tente de novo.", { codigo: "muitas_tentativas" });
     }
 
     const dados = await lerJson(request);

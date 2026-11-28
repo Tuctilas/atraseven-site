@@ -1,7 +1,8 @@
 /**
  * tecnico.js | Técnico que está usando o tablet. É identificação, não
  * autenticação (decisão do cliente): a segurança vem do tablet autorizado.
- * O front manda o id no cabeçalho X-Tecnico em toda escrita.
+ * O front manda o id no cabeçalho X-Tecnico em toda escrita; app.js confere
+ * uma vez só, antes da rota, e põe o técnico em ctx.tecnico.
  */
 import { ErroHttp } from "./http.js";
 

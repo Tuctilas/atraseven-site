@@ -77,7 +77,7 @@ describe("upload", () => {
     );
     const r = await enviar(JPEG, "image/jpeg");
     expect(r.status).toBe(409);
-    expect(r.dados.erro).toBe("Limite de 60 fotos por relatório.");
+    expect(r.dados).toEqual({ erro: "Limite de 60 fotos por relatório.", codigo: "limite_fotos" });
   });
 });
 

@@ -7,6 +7,7 @@ import { criarRoteador } from "./roteador.js";
 import { ErroHttp, respostaErro } from "./http.js";
 import { carregarSessao, cookieSessao } from "./sessao.js";
 import { registradores } from "./rotas/index.js";
+import { tecnicoAtual } from "./tecnico.js";
 
 const roteador = criarRoteador();
 for (const registrar of registradores) registrar(roteador.add);
@@ -47,6 +48,11 @@ async function processar(request, env) {
     if (!ctx.sessao) throw new ErroHttp(401, "Sessão expirada. Entre novamente.", { codigo: "sem_sessao" });
     if (!achado.rota.papeis.includes(ctx.sessao.tipo)) throw new ErroHttp(403, "Sem permissão para esta ação.");
   }
+
+  // Toda escrita de tablet diz qual técnico está usando (X-Tecnico). A
+  // conferência fica só aqui: as rotas leem ctx.tecnico.
+  ctx.tecnico = null;
+  if (ctx.sessao?.tipo === "tablet" && ESCRITA.has(request.method)) ctx.tecnico = await tecnicoAtual(ctx);
 
   const resposta = await achado.rota.handler(ctx);
 

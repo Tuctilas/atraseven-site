@@ -3,9 +3,8 @@
  * relatórios. Preenchimento, fotos e ciclo ficam em arquivos próprios.
  */
 import { json, lerJson, agoraIso } from "../http.js";
-import { texto, textos, numero, opcao, dataIso, idDaRota, erroCampo } from "../validar.js";
-import { stmtAtualizar, padraoLike } from "../db.js";
-import { tecnicoAtual } from "../tecnico.js";
+import { texto, textos, numero, opcao, dataIso, idDaRota, erroCampo, idLocal, pagina } from "../validar.js";
+import { stmtAtualizar, padraoLike, jaGravado } from "../db.js";
 import { relatorioEditavel, relatorioCompleto, tocar, evento } from "../relatorio-base.js";
 
 const STATUS = ["em_andamento", "enviado", "recebido", "orcado"];
@@ -81,19 +80,22 @@ export function registrar(add) {
 
   add("GET", "/api/relatorios", ["escritorio", "tablet"], async ({ env, url }) => {
     const { where, params } = filtros(url);
-    const pagina = Math.max(1, Number.parseInt(url.searchParams.get("pagina") || "1", 10) || 1);
+    const p = pagina(url);
     const [lista, total] = await env.DB.batch([
       env.DB.prepare(`${SELECT_LISTA} ${FROM_LISTA}${where} ORDER BY r.atualizado_em DESC, r.id DESC LIMIT ? OFFSET ?`)
-        .bind(...params, POR_PAGINA, (pagina - 1) * POR_PAGINA),
+        .bind(...params, POR_PAGINA, (p - 1) * POR_PAGINA),
       env.DB.prepare(`SELECT COUNT(*) AS total ${FROM_LISTA}${where}`).bind(...params),
     ]);
-    return json({ itens: lista.results, total: total.results[0].total, pagina, por_pagina: POR_PAGINA });
+    return json({ relatorios: lista.results, total: total.results[0].total, pagina: p, por_pagina: POR_PAGINA });
   });
 
   add("POST", "/api/relatorios", ["tablet"], async (ctx) => {
-    const { env } = ctx;
-    const tecnico = await tecnicoAtual(ctx);
+    const { env, tecnico } = ctx;
     const dados = await lerJson(ctx.request);
+    const chaveLocal = idLocal(dados);
+    const repetido = await jaGravado(env, "relatorios", chaveLocal);
+    if (repetido) return json(await relatorioCompleto(env, repetido));
+
     const equipamentoId = numero(dados, "equipamento_id", { obrigatorio: true, inteiro: true, min: 1 });
     const numeroOs = texto(dados, "numero_os", { obrigatorio: true, max: 30 });
     const defeito = texto(dados, "defeito_relatado", { max: 2000 });
@@ -102,9 +104,11 @@ export function registrar(add) {
 
     const agora = agoraIso();
     const novo = await env.DB.prepare(
-      `INSERT INTO relatorios (numero_os, equipamento_id, tipo_id, defeito_relatado, status, criado_por, criado_em, atualizado_por, atualizado_em)
-       VALUES (?, ?, ?, ?, 'em_andamento', ?, ?, ?, ?) RETURNING id`
-    ).bind(numeroOs, equipamento.id, equipamento.tipo_id, defeito, tecnico.id, agora, tecnico.id, agora).first();
+      `INSERT INTO relatorios (id_local, numero_os, equipamento_id, tipo_id, defeito_relatado, status, criado_por, criado_em, atualizado_por, atualizado_em)
+       VALUES (?, ?, ?, ?, ?, 'em_andamento', ?, ?, ?, ?) ON CONFLICT(id_local) DO NOTHING RETURNING id`
+    ).bind(chaveLocal, numeroOs, equipamento.id, equipamento.tipo_id, defeito, tecnico.id, agora, tecnico.id, agora).first();
+    // Dois reenvios simultâneos: o outro gravou primeiro.
+    if (!novo) return json(await relatorioCompleto(env, await jaGravado(env, "relatorios", chaveLocal)));
 
     try {
       // Cópia do checklist: o relatório fica imune a mudanças futuras no modelo.
@@ -136,8 +140,7 @@ export function registrar(add) {
   });
 
   add("PATCH", "/api/relatorios/:id", ["tablet"], async (ctx) => {
-    const { env } = ctx;
-    const tecnico = await tecnicoAtual(ctx);
+    const { env, tecnico } = ctx;
     const id = idDaRota(ctx.params.id);
     await relatorioEditavel(env, id);
     const valores = textos(

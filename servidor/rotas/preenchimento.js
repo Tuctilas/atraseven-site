@@ -5,9 +5,8 @@
  * relatório sem um apagar o trabalho do outro.
  */
 import { json, lerJson, ErroHttp, agoraIso } from "../http.js";
-import { texto, numero, opcao, dataIso, presente, idDaRota, erroCampo } from "../validar.js";
-import { stmtAtualizar } from "../db.js";
-import { tecnicoAtual } from "../tecnico.js";
+import { texto, numero, opcao, dataIso, presente, idDaRota, erroCampo, idLocal } from "../validar.js";
+import { stmtAtualizar, jaGravado } from "../db.js";
 import { relatorioEditavel, tocar, CONSULTA_PECAS, CONSULTA_HORAS } from "../relatorio-base.js";
 
 const ESTADOS = ["ok", "atencao", "substituir", "na"];
@@ -49,25 +48,39 @@ function registrarLista(add, { caminho, tabela, ler, consulta, carimbo }) {
   const base = `/api/relatorios/:id/${caminho}`;
 
   add("POST", base, ["tablet"], async (ctx) => {
-    const { env } = ctx;
-    const tecnico = await tecnicoAtual(ctx);
+    const { env, tecnico } = ctx;
     const id = idDaRota(ctx.params.id);
+    const dados = await lerJson(ctx.request);
+    const chaveLocal = idLocal(dados);
+    const devolver = async (subId, status) => json(await env.DB.prepare(`${consulta} WHERE x.id = ?`).bind(subId).first(), status);
+
+    // Reenvio da fila: devolve o que já foi gravado, mesmo que o relatório
+    // tenha sido enviado depois.
+    const repetido = await jaGravado(env, tabela, chaveLocal, id);
+    if (repetido) return devolver(repetido, 200);
+
     await relatorioEditavel(env, id);
     const valores = {
-      ...(await ler(env, await lerJson(ctx.request), false)),
+      ...(await ler(env, dados, false)),
       ...carimbo(tecnico, agoraIso(), true),
       relatorio_id: id,
+      id_local: chaveLocal,
     };
     const colunas = Object.keys(valores);
-    const novo = await env.DB.prepare(
-      `INSERT INTO ${tabela} (${colunas.join(", ")}) VALUES (${colunas.map(() => "?").join(", ")}) RETURNING id`
-    ).bind(...colunas.map((col) => valores[col])).first();
-    await tocar(env, id, tecnico.id).run();
-    return json(await env.DB.prepare(`${consulta} WHERE x.id = ?`).bind(novo.id).first(), 201);
+    const [inserido] = await env.DB.batch([
+      env.DB.prepare(
+        `INSERT INTO ${tabela} (${colunas.join(", ")}) VALUES (${colunas.map(() => "?").join(", ")})
+         ON CONFLICT(id_local) DO NOTHING RETURNING id`
+      ).bind(...colunas.map((col) => valores[col])),
+      tocar(env, id, tecnico.id),
+    ]);
+    const novo = inserido.results[0];
+    if (!novo) return devolver(await jaGravado(env, tabela, chaveLocal, id), 200);
+    return devolver(novo.id, 201);
   });
 
   async function carregar(ctx) {
-    const tecnico = await tecnicoAtual(ctx);
+    const { tecnico } = ctx;
     const id = idDaRota(ctx.params.id);
     const subId = idDaRota(ctx.params.sub_id);
     await relatorioEditavel(ctx.env, id);
@@ -96,8 +109,7 @@ function registrarLista(add, { caminho, tabela, ler, consulta, carimbo }) {
 
 export function registrar(add) {
   add("PATCH", "/api/relatorios/:id/itens/:item_id", ["tablet"], async (ctx) => {
-    const { env } = ctx;
-    const tecnico = await tecnicoAtual(ctx);
+    const { env, tecnico } = ctx;
     const id = idDaRota(ctx.params.id);
     const itemId = idDaRota(ctx.params.item_id);
     await relatorioEditavel(env, id);

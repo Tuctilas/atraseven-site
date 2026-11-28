@@ -162,26 +162,33 @@ quando indicado o contrário.
 - `tecnicos`: `nome`, `ativo`
 - `usuarios_escritorio`: `nome`, `email` (único), `senha_hash`, `senha_salt`, `ativo`
 - `tablets`: `nome`, `ultimo_uso_em`, `revogado_em`
-- `codigos_ativacao`: `codigo_hash`, `expira_em`, `usado_em`, `tentativas_erradas`
+- `codigos_ativacao`: `nome` (nome que o tablet vai receber), `codigo_hash`,
+  `expira_em`, `usado_em`, `tentativas_erradas`
 - `sessoes`: `tipo` (`escritorio` | `tablet`), `ref_id`, `token_hash`, `expira_em`
-- `tentativas`: `chave` (ex.: `login:<ip>`), `janela_inicio`, `contagem`
+- `tentativas`: `chave` (ex.: `login-ip:<ip>`, `login-email:<email>`,
+  `ativar-ip:<ip>`), `janela_inicio`, `contagem` (sem `id` nem `criado_em`)
 
 **Relatório**
-- `relatorios`: `numero_os`, `equipamento_id`, `tipo_id` (tipo no momento da
-  criação), `defeito_relatado`, `observacoes`, `status`, `criado_por`
-  (técnico), `enviado_por`, `enviado_em`, `visto_escritorio_em`, `atualizado_em`
+- `relatorios`: `id_local`, `numero_os`, `equipamento_id`, `tipo_id` (tipo no
+  momento da criação), `defeito_relatado`, `observacoes`, `status`,
+  `criado_por` (técnico), `atualizado_por`, `atualizado_em`, `enviado_por`,
+  `enviado_em`, `visto_escritorio_em`
 - `relatorio_itens`: `relatorio_id`, `secao`, `ordem`, `rotulo`, `formato`,
   `unidade`, `referencia` (copiados do modelo), `valor_estado`
   (`ok` | `atencao` | `substituir` | `na`), `valor_numero`, `valor_texto`,
   `observacao`, `atualizado_por`, `atualizado_em`
-- `fotos`: `relatorio_id`, `r2_chave`, `etapa` (`chegada` | `desmontagem` |
-  `dano` | `montagem` | `outro`), `legenda`, `bytes`, `enviado_por`
-- `pecas`: `relatorio_id`, `descricao`, `quantidade`, `situacao`
+- `fotos`: `relatorio_id`, `id_local`, `r2_chave`, `mime`, `etapa` (`chegada` |
+  `desmontagem` | `dano` | `montagem` | `outro`), `legenda`, `bytes`, `enviado_por`
+- `pecas`: `relatorio_id`, `id_local`, `descricao`, `quantidade`, `situacao`
   (`trocada` | `necessaria`), `atualizado_por`, `atualizado_em`
-- `horas`: `relatorio_id`, `tecnico_id`, `data`, `horas` (decimal, passo 0,25),
-  `atividade`
+- `horas`: `relatorio_id`, `id_local`, `tecnico_id`, `data`, `horas` (decimal,
+  passo 0,25), `atividade`
 - `eventos`: `relatorio_id`, `ator_tipo` (`tecnico` | `escritorio`),
   `ator_id`, `acao` (`criado` | `enviado` | `status` | `reaberto`), `detalhe`
+
+`id_local` é o identificador que o tablet gera ao criar o registro (único
+quando presente): o reenvio da fila devolve o registro existente em vez de
+duplicar.
 
 ### 5.2 Regras
 
@@ -218,7 +225,11 @@ em_andamento ──[tablet: Enviar]──► enviado ──► recebido ──�
 ## 6. API
 
 Todas as rotas em `/api`, JSON (exceto upload e download de foto). Erros sempre
-como `{ "erro": "mensagem", "campos": {...} }` com o status HTTP adequado.
+como `{ "erro": "mensagem" }` com o status HTTP adequado, mais `campos`
+(validação), `codigo` (situações que o front trata), `status_atual` e
+`faltando` quando se aplicam. O contrato completo (formatos de resposta,
+códigos de erro, `X-Tecnico`, reenvio com `id_local`) está em
+`docs/sistema-api.md`; a lista abaixo é o resumo.
 
 **Sessão**
 - `POST /api/escritorio/login` · `POST /api/escritorio/logout`
@@ -232,14 +243,15 @@ como `{ "erro": "mensagem", "campos": {...} }` com o status HTTP adequado.
 
 **Cadastros**
 - `GET|POST /api/tecnicos` · `PATCH /api/tecnicos/:id`
-- `GET|POST /api/clientes?q=` · `PATCH /api/clientes/:id`
-- `GET|POST /api/equipamentos?cliente_id=` · `PATCH /api/equipamentos/:id`
+- `GET|POST /api/clientes?q=&pagina=` · `GET|PATCH /api/clientes/:id`
+- `GET|POST /api/equipamentos?cliente_id=` · `GET|PATCH /api/equipamentos/:id`
 - `GET /api/equipamentos/:id/historico` → relatórios do equipamento
-- `GET|POST /api/tipos` · `PATCH /api/tipos/:id`
+- `GET|POST /api/tipos` · `GET|PATCH /api/tipos/:id`
 - `POST /api/tipos/:id/itens` · `PATCH /api/itens/:id` · `PUT /api/tipos/:id/ordem`
 
 **Relatórios**
 - `GET /api/relatorios?status=&cliente_id=&os=&tecnico_id=&de=&ate=&q=&pagina=`
+- `GET /api/relatorios/contagem` → enviados ainda não vistos pelo escritório
 - `POST /api/relatorios` `{ equipamento_id, numero_os, defeito_relatado }`
 - `GET /api/relatorios/:id` → relatório completo (itens, fotos, peças, horas, eventos)
 - `PATCH /api/relatorios/:id` (identificação)
@@ -334,9 +346,9 @@ manter contraste AA sobre branco.
 
 - Toda rota `/api` (exceto login e ativação) exige sessão de escritório ou de
   tablet, e o papel é conferido por rota conforme a tabela 4.4.
-- Requisições que alteram dados conferem o cabeçalho `Origin`
-  (`https://www.atraseven.com.br` e, em desenvolvimento, `localhost`); somado
-  ao `SameSite=Strict`, cobre CSRF.
+- Requisições que alteram dados exigem `Origin` igual à origem da própria
+  requisição (front e API ficam no mesmo endereço, inclusive em
+  desenvolvimento); somado ao `SameSite=Strict`, cobre CSRF.
 - **Limite de tentativas** (tabela `tentativas`): login do escritório, 5 falhas
   por 15 min por IP e por e-mail; ativação de tablet, 10 tentativas por hora
   por IP, e o código é invalidado após 5 erros.
@@ -360,8 +372,8 @@ manter contraste AA sobre branco.
 
 ## 10. Testes
 
-- **API** — Vitest com `@cloudflare/vitest-pool-workers` (D1 e R2 locais,
-  migrações aplicadas antes de cada suíte):
+- **API** — Vitest com `@cloudflare/vitest-plugin` (D1 e R2 locais,
+  banco zerado e migrações aplicadas antes de cada teste):
   - permissões por papel em cada rota (tabela 4.4);
   - ciclo de status e transições proibidas;
   - validação do envio (lista do que falta);
