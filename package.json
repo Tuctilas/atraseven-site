@@ -8,8 +8,11 @@
     "start": "node js/api-example.js",
     "test": "vitest run",
     "test:watch": "vitest",
-    "sistema:dev": "wrangler pages dev public --port 8788",
-    "sistema:migrar-local": "wrangler d1 migrations apply atraseven-sistema --local"
+    "sistema:dev": "node build.mjs && wrangler pages dev public --port 8788",
+    "sistema:migrar-local": "wrangler d1 migrations apply atraseven-sistema --local",
+    "sistema:semear-local": "node scripts/semear-local.mjs && wrangler d1 execute atraseven-sistema --local --file=.wrangler/semente-local.sql",
+    "sistema:vendor": "node scripts/copiar-vendor.mjs",
+    "sistema:icones": "node scripts/gerar-icones.mjs"
   },
   "keywords": [],
   "author": "",
@@ -28,6 +31,8 @@
   },
   "devDependencies": {
     "@cloudflare/vitest-plugin": "1.10.0",
+    "htm": "3.1.1",
+    "preact": "10.29.8",
     "vitest": "5.1.2",
     "wrangler": "4.169.0"
   }

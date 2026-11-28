@@ -31,6 +31,10 @@ const FILES = [
   "js/adm.js",
 ];
 
+// Pastas copiadas inteiras. sistema/ é o app do tablet (/sistema); ele só
+// tem arquivos do front (o back-end fica em servidor/ e functions/).
+const DIRS = ["sistema"];
+
 // Copiada só se existir (fallback local de conteúdo; em produção vem da API).
 const OPTIONAL_DIRS = ["data"];
 
@@ -48,6 +52,16 @@ for (const rel of FILES) {
   await mkdir(path.dirname(dest), { recursive: true });
   await copyFile(src, dest);
   console.log(`+ ${rel}`);
+}
+
+for (const dir of DIRS) {
+  const src = path.join(ROOT, dir);
+  if (!(await exists(src))) {
+    console.error(`✘ pasta esperada não encontrada: ${dir}/`);
+    process.exit(1);
+  }
+  await cp(src, path.join(OUT, dir), { recursive: true });
+  console.log(`+ ${dir}/`);
 }
 
 for (const dir of OPTIONAL_DIRS) {
