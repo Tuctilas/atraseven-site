@@ -22,19 +22,19 @@ Na Fase 1, o formulário de contato **continua no Render** (`js/main.js` e `js/c
 
 ## Restrições gerais
 
-- As Tarefas 1 a 10 ficam no branch `site-no-sistema-fase-1`, criado a partir da `main` (ou num worktree desse branch), **sem push**. O push e o merge na `main` só acontecem na Tarefa 11, com o OK do usuário.
-- **Implantação (Tarefa 11):** cada passo que cria recurso na conta Cloudflare, mexe no banco remoto ou publica o site **para e pede o OK do usuário antes**, dizendo o que vai acontecer. Um OK vale só para o passo descrito nele.
+- As Tarefas 1 a 11 ficam no branch `site-no-sistema-fase-1`, criado a partir da `main` (ou num worktree desse branch), **sem push**. O push e o merge na `main` só acontecem na Tarefa 12, com o OK do usuário.
+- **Implantação (Tarefa 12):** cada passo que cria recurso na conta Cloudflare, mexe no banco remoto ou publica o site **para e pede o OK do usuário antes**, dizendo o que vai acontecer. Um OK vale só para o passo descrito nele.
 - **Senhas reais nunca passam pelo agente.** O repositório é **público**: nada de dado real, `.sql` com hash de senha ou segredo. Nomes de bucket, IDs do D1 e o endereço `r2.dev` não são segredo.
 - Nenhuma dependência nova. O Playwright usa o Edge do PC (`channel: "msedge"`): **não** rode `npx playwright install`.
 - Front sem build e sem CDN de script. A CSP de `/sistema/*` não aceita script inline nem atributo `style="..."`: nada de `onclick=`, e estilo dinâmico só como **objeto** no Preact (`style=${{ objectPosition: ... }}`, aplicado pelo CSSOM).
 - Módulos de regras (`servidor/site-conteudo.js`, `sistema/js/escritorio/regras.js`, `rotas.js`, `site-regras.js` e a parte pura de `site-foto.js`) não importam `preact.js`, `servicos.js`, banco nem bucket. Rodam nos testes sem DOM.
 - Toda rota nova declara papel. As de admin usam `["admin"]` e são barradas no servidor, não só escondidas no menu.
 - `docs/sistema-api.md` muda **no mesmo commit** de qualquer mudança de rota (regra do próprio documento).
-- `public/` é gerada por `node build.mjs` e comitada **só na Tarefa 10**. Nas Tarefas 1 a 9, não adicione `public/` aos commits, mesmo que o build tenha mudado arquivos lá.
+- `public/` é gerada por `node build.mjs` e comitada **só na Tarefa 11**. Nas Tarefas 1 a 10, não adicione `public/` aos commits, mesmo que o build tenha mudado arquivos lá.
 - Textos da tela, mensagens de erro, comentários e mensagens de commit em português do Brasil. Commits no estilo do repositório (verbo no presente: "Cria…", "Leva…") e terminados com a linha `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
 - Se o git do PC não tiver identidade, faça os commits com `git -c user.name="…" -c user.email="…" commit …`, usando o autor dos commits anteriores (`git log -1 --format="%an <%ae>"`). Não altere a configuração do git.
 - Comandos de teste: `npx vitest run <arquivo>` para um arquivo e `npm test` para a suíte toda (D1 e R2 locais, zerados antes de cada teste por `test/setup.js`).
-- **Execução por subagentes:** os passos "Conferir no navegador" das Tarefas 3, 7, 8 e 9 (os que sobem `npm run sistema:dev`) ficam para quem coordena a execução, numa passada só, depois da Tarefa 10 e antes da Tarefa 11. Quem implementa uma tarefa não sobe o servidor de desenvolvimento (no Windows, o processo pode ficar preso na porta e travar as tarefas seguintes) e anota no relatório que esse passo ficou para a coordenação. O `npm run e2e` da Tarefa 10 pode rodar: o Playwright sobe e derruba o próprio servidor.
+- **Execução por subagentes:** os passos "Conferir no navegador" das Tarefas 3, 7, 8, 9 e 10 (os que sobem `npm run sistema:dev`) ficam para quem coordena a execução, numa passada só, depois da Tarefa 11 e antes da Tarefa 12. Quem implementa uma tarefa não sobe o servidor de desenvolvimento (no Windows, o processo pode ficar preso na porta e travar as tarefas seguintes) e anota no relatório que esse passo ficou para a coordenação. O `npm run e2e` da Tarefa 11 pode rodar: o Playwright sobe e derruba o próprio servidor.
 
 ## Decisões deste plano (detalham a spec)
 
@@ -47,12 +47,14 @@ Na Fase 1, o formulário de contato **continua no Render** (`js/main.js` e `js/c
 7. **Aviso de alterações não publicadas:** a tela pergunta antes de fechar ou recarregar a aba (`beforeunload`) e ao clicar num link `#/…` fora da tela Site. O botão Voltar do navegador não é interceptado.
 8. **Um login só (pedido do usuário em 2026-11-28):** o login do escritório passa a ser a única entrada, para relatórios e para o site. No rodapé do site, os dois links ("Área administrativa" e "Sistema de relatórios") viram um só, **"Área restrita"**, que abre direto o login do escritório (`/sistema/#/entrar`). Depois do login, o admin acha o site no menu (Site). Os endereços antigos `/adm.html` e `/adm` levam à tela Site.
 9. **Fácil e prático (pedido do usuário):** textos da tela em linguagem simples, sem termos técnicos, e o caminho mais curto para cada tarefa do dia a dia.
+10. **Manter conectado (pedido do usuário em 2026-11-28, Tarefa 10):** caixa "Manter conectado neste computador" no login do escritório, desmarcada por padrão. Marcada, a sessão vale 30 dias sem uso naquele computador (renovada a cada uso); sem marcar, 8 h, como hoje.
 
 ## Mapa de arquivos
 
 | Arquivo | Responsabilidade |
 |---|---|
 | `migrations/0002_papeis_e_site.sql` (novo) | Coluna `papel` em `usuarios_escritorio`; tabela `site_versoes` |
+| `migrations/0003_manter_conectado.sql` (novo) | Coluna `lembrar` em `sessoes` ("Manter conectado neste computador") |
 | `servidor/sessao.js` | `papeisDe()`; a sessão passa a carregar `papeis` |
 | `servidor/app.js` | Autorização por qualquer papel em comum entre a rota e a sessão |
 | `servidor/rotas/sessao.js` | Login e `/api/sessao` com `admin` |
@@ -142,9 +144,11 @@ UPDATE usuarios_escritorio SET papel = 'admin';
 
 -- Conteúdo do site (contato e fotos; textos na Fase 3), uma linha por
 -- versão publicada. A atual é a de maior id; ficam as 30 mais recentes.
--- salvo_por é NULL na importação do content.json antigo.
+-- salvo_por é NULL na importação do content.json antigo. AUTOINCREMENT:
+-- o id nunca se repete, nem depois de apagar todas as versões (o site usa
+-- o id no ETag).
 CREATE TABLE site_versoes (
-  id        INTEGER PRIMARY KEY,
+  id        INTEGER PRIMARY KEY AUTOINCREMENT,
   conteudo  TEXT NOT NULL,
   origem    TEXT NOT NULL CHECK (origem IN ('importacao', 'edicao', 'restauracao')),
   salvo_por INTEGER REFERENCES usuarios_escritorio(id),
@@ -1259,6 +1263,24 @@ describe("importação do content.json antigo", () => {
     await expect(versaoAtual(semEndereco)).rejects.toThrow(/SITE_R2DEV_ANTIGO/);
     expect(await contarVersoes()).toBe(0);
   });
+
+  it("com o endereço antigo errado, ou com erro ao ler o arquivo, também não grava nada", async () => {
+    await guardarAntigo(ANTIGO);
+    const enderecoErrado = Object.create(env, { SITE_R2DEV_ANTIGO: { value: "https://pub-outro.r2.dev" } });
+    await expect(versaoAtual(enderecoErrado)).rejects.toThrow(/SITE_R2DEV_ANTIGO/);
+    const falhaAoLer = Object.create(env, {
+      SITE: { value: { get: async () => ({ text: async () => { throw new Error("falha passageira do bucket"); } }) } },
+    });
+    await expect(versaoAtual(falhaAoLer)).rejects.toThrow("falha passageira do bucket");
+    expect(await contarVersoes()).toBe(0);
+  });
+
+  it("depois de apagar todas as versões, a reimportação ganha id novo (o ETag não se repete)", async () => {
+    const antes = (await chamar("GET", "/api/site/conteudo")).res.headers.get("ETag");
+    await env.DB.prepare("DELETE FROM site_versoes").run();
+    const depois = (await chamar("GET", "/api/site/conteudo")).res.headers.get("ETag");
+    expect(depois).not.toBe(antes);
+  });
 });
 
 describe("leitura pública", () => {
@@ -1390,7 +1412,7 @@ export function etagConfere(request, etag) {
  * podar as antigas e listar o histórico com o resumo de cada versão.
  */
 import { ErroHttp, agoraIso } from "./http.js";
-import { deConteudoAntigo, resumirMudancas } from "./site-conteudo.js";
+import { deConteudoAntigo, resumirMudancas, arquivosDoConteudo } from "./site-conteudo.js";
 
 export const VERSOES_GUARDADAS = 30;
 const SITE_ALTERADO = "O site foi alterado por outra pessoa enquanto você editava. Recarregue para ver a versão atual.";
@@ -1410,27 +1432,30 @@ const temFotos = (antigo) =>
  * Primeira leitura: traz o content.json que o Render gravava no bucket.
  * Erro ao LER o bucket sobe (500) sem gravar nada: a próxima leitura tenta
  * de novo. Gravar o padrão aqui faria o site perder as fotos, porque a
- * tabela deixaria de estar vazia. Pelo mesmo motivo, com fotos no arquivo e
- * sem a variável SITE_R2DEV_ANTIGO, nada é gravado (erro). Arquivo que não
- * existe ou não é JSON vira o contato padrão, sem fotos.
+ * tabela deixaria de estar vazia. Pelo mesmo motivo, se o arquivo tem fotos
+ * e nenhuma bate com o endereço antigo (SITE_R2DEV_ANTIGO faltando ou
+ * errado), nada é gravado (erro). Arquivo que não existe ou não é JSON vira
+ * o contato padrão, sem fotos.
  * INSERT … WHERE NOT EXISTS: leituras simultâneas gravam uma vez só.
  */
 async function importar(env) {
   const objeto = await env.SITE.get("content.json");
   let antigo = null;
   if (objeto) {
+    // Ler fica fora do try: erro do bucket sobe (500) sem gravar nada.
+    const texto = await objeto.text();
     try {
-      antigo = JSON.parse(await objeto.text());
+      antigo = JSON.parse(texto);
     } catch {
       console.error("[site] content.json antigo não é JSON válido: importando o contato padrão, sem fotos.");
     }
   }
-  // Sem o endereço antigo, toda foto ficaria de fora, e a primeira
-  // publicação apagaria do bucket as fotos sem uso. Melhor parar aqui.
-  if (temFotos(antigo) && !env.SITE_R2DEV_ANTIGO) {
-    throw new Error("SITE_R2DEV_ANTIGO não configurado: a importação perderia as fotos do site.");
-  }
   const conteudo = deConteudoAntigo(antigo, env.SITE_R2DEV_ANTIGO);
+  // Fotos no arquivo e nenhuma reconhecida: a importação perderia todas, e a
+  // primeira publicação apagaria do bucket as fotos sem uso. Melhor parar.
+  if (temFotos(antigo) && arquivosDoConteudo(conteudo).size === 0) {
+    throw new Error("Nenhuma foto do content.json bate com SITE_R2DEV_ANTIGO: a importação perderia as fotos do site.");
+  }
   await env.DB.prepare(
     "INSERT INTO site_versoes (conteudo, origem, salvo_por, salvo_em) SELECT ?, 'importacao', NULL, ? WHERE NOT EXISTS (SELECT 1 FROM site_versoes)"
   ).bind(JSON.stringify(conteudo), agoraIso()).run();
@@ -2646,7 +2671,7 @@ npm run sistema:dev
 - `curl -sI http://localhost:8788/adm.html` responde `301`, com `Location: /sistema/#/site`.
 - O console do site não mostra erro de CSP.
 
-Encerre o servidor. O `npm run sistema:dev` remonta `public/`: deixe essas mudanças fora do commit (a Tarefa 10 gera e comita `public/`).
+Encerre o servidor. O `npm run sistema:dev` remonta `public/`: deixe essas mudanças fora do commit (a Tarefa 11 gera e comita `public/`).
 
 - [ ] **Passo 5: Rodar a suíte e comitar**
 
@@ -2872,7 +2897,7 @@ npm run sistema:dev
 - `/sistema/#/entrar`, o menu do escritório e a tela "Ativar tablet" (`/sistema/` sem sessão) com o símbolo; num relatório, "Imprimir" mostra o símbolo no cabeçalho da folha.
 - `http://localhost:8788/img/compartilhar.png` abre a prévia.
 
-Encerre o servidor. As mudanças em `public/` ficam fora do commit (a Tarefa 10 gera e comita `public/`).
+Encerre o servidor. As mudanças em `public/` ficam fora do commit (a Tarefa 11 gera e comita `public/`).
 
 - [ ] **Passo 7: Rodar a suíte e comitar**
 
@@ -2888,7 +2913,217 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 
 ---
 
-### Tarefa 10: Teste E2E da tela Site, documentação e `public/`
+### Tarefa 10: Manter conectado neste computador (pedido do usuário)
+
+**Arquivos:**
+- Criar: `migrations/0003_manter_conectado.sql`
+- Modificar: `servidor/sessao.js`, `servidor/app.js`, `servidor/rotas/sessao.js`, `sistema/js/escritorio/entrar.js`, `sistema/js/escritorio/app.js` (só um comentário), `sistema/css/escritorio.css`, `docs/sistema-api.md`
+- Testar: `test/sessao.test.js`, `test/fundacao.test.js`
+
+**Interfaces:**
+- Consome: o login do escritório e `carregarSessao` (Tarefa 1).
+- Produz: a coluna `sessoes.lembrar` (0 ou 1, padrão 0); `duracaoMs(tipo, lembrar = false)` (no lugar de `DURACAO_MS`); `cookieSessao(token, tipo, lembrar = false)`; `criarSessao(env, tipo, refId, { lembrar = false } = {})`; `ctx.sessao.lembrar` (booleano); `POST /api/escritorio/login` aceita `manter: true`.
+
+O usuário pediu para entrar uma vez só no computador do escritório. No login, uma caixa **"Manter conectado neste computador"**, desmarcada por padrão:
+- marcada: a sessão vale 30 dias sem uso (renova a cada uso, como hoje), e o cookie também;
+- sem marcar: 8 h sem uso, como hoje.
+
+"Sair" encerra na hora, e trocar a senha ou desativar o usuário continua derrubando as sessões. O tablet não muda (365 dias).
+
+- [ ] **Passo 1: Escrever os testes que falham**
+
+No fim de `test/fundacao.test.js`:
+
+```js
+it("sessão nasce sem 'manter conectado'", async () => {
+  const { lembrar } = await env.DB.prepare(
+    "INSERT INTO sessoes (tipo, ref_id, token_hash, expira_em, criado_em) VALUES ('escritorio', 1, 'h', 'x', 'x') RETURNING lembrar"
+  ).first();
+  expect(lembrar).toBe(0);
+});
+```
+
+Em `test/sessao.test.js`, no fim do `describe("login do escritório", …)`:
+
+```js
+  it("com 'manter conectado', a sessão e o cookie valem 30 dias sem uso; sem, 8 horas", async () => {
+    const u = await criarUsuario();
+    const manter = await login({ email: u.email, senha: u.senha, manter: true });
+    expect(manter.res.headers.get("Set-Cookie")).toMatch(/; Max-Age=2592000$/);
+    const curto = await login({ email: u.email, senha: u.senha });
+    expect(curto.res.headers.get("Set-Cookie")).toMatch(/; Max-Age=28800$/);
+    const { results } = await env.DB.prepare("SELECT lembrar, expira_em FROM sessoes ORDER BY id").all();
+    expect(results.map((s) => s.lembrar)).toEqual([1, 0]);
+    const dias = (Date.parse(results[0].expira_em) - Date.now()) / 86400000;
+    expect(dias).toBeGreaterThan(29.9);
+    expect(dias).toBeLessThanOrEqual(30);
+  });
+
+  it("só um true de verdade liga o 'manter conectado'", async () => {
+    const u = await criarUsuario();
+    const r = await login({ email: u.email, senha: u.senha, manter: "sim" });
+    expect(r.res.headers.get("Set-Cookie")).toMatch(/; Max-Age=28800$/);
+  });
+```
+
+E no fim do `describe("sessão", …)`:
+
+```js
+  it("a sessão de 30 dias renova com os mesmos 30 dias a cada uso, e o cookie também", async () => {
+    const u = await criarUsuario();
+    const cookie = cookieDe((await login({ email: u.email, senha: u.senha, manter: true })).res);
+    const amanha = new Date(Date.now() + 86400000).toISOString();
+    await env.DB.prepare("UPDATE sessoes SET expira_em = ?").bind(amanha).run();
+    const r = await chamar("GET", "/api/sessao", { cookie });
+    expect(r.status).toBe(200);
+    expect(r.res.headers.get("Set-Cookie")).toMatch(/; Max-Age=2592000$/);
+    const { expira_em } = await env.DB.prepare("SELECT expira_em FROM sessoes").first();
+    expect((Date.parse(expira_em) - Date.now()) / 86400000).toBeGreaterThan(29.9);
+  });
+
+  it("sair encerra também a sessão de 30 dias", async () => {
+    const u = await criarUsuario();
+    const cookie = cookieDe((await login({ email: u.email, senha: u.senha, manter: true })).res);
+    expect((await chamar("POST", "/api/escritorio/logout", { cookie })).status).toBe(200);
+    expect((await chamar("GET", "/api/sessao", { cookie })).status).toBe(401);
+  });
+```
+
+- [ ] **Passo 2: Rodar e ver falhar**
+
+Run: `npx vitest run test/sessao.test.js test/fundacao.test.js`
+Esperado: FALHA (`no such column: lembrar`; o cookie sai com `Max-Age=28800` mesmo com `manter: true`).
+
+- [ ] **Passo 3: Migração**
+
+`migrations/0003_manter_conectado.sql`:
+
+```sql
+-- 0003_manter_conectado.sql | "Manter conectado neste computador" no login
+-- do escritório: a sessão marcada vale 30 dias sem uso (as outras, 8 h).
+ALTER TABLE sessoes ADD COLUMN lembrar INTEGER NOT NULL DEFAULT 0;
+```
+
+- [ ] **Passo 4: Validade da sessão**
+
+Em `servidor/sessao.js`:
+
+1. No comentário do topo, troque `Sessões do escritório (8 h) e dos tablets (365 dias), ambas deslizantes.` por `Sessões do escritório (8 h, ou 30 dias com "manter conectado") e dos tablets (365 dias), todas deslizantes.`
+2. Troque `export const DURACAO_MS = { … };` (o objeto inteiro) e a função `cookieSessao` por:
+
+```js
+const HORA_MS = 60 * 60 * 1000;
+const DIA_MS = 24 * HORA_MS;
+
+/**
+ * Validade de cada sessão, renovada a cada uso: escritório 8 h, ou 30 dias
+ * quando a pessoa marca "Manter conectado neste computador"; tablet 365 dias.
+ */
+export function duracaoMs(tipo, lembrar = false) {
+  if (tipo === "tablet") return 365 * DIA_MS;
+  return lembrar ? 30 * DIA_MS : 8 * HORA_MS;
+}
+
+export function cookieSessao(token, tipo, lembrar = false) {
+  const maxAge = Math.floor(duracaoMs(tipo, lembrar) / 1000);
+  return `${NOME_COOKIE}=${token}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=${maxAge}`;
+}
+```
+
+3. Troque `criarSessao` por:
+
+```js
+export async function criarSessao(env, tipo, refId, { lembrar = false } = {}) {
+  const token = gerarToken();
+  await env.DB.prepare("INSERT INTO sessoes (tipo, ref_id, token_hash, expira_em, criado_em, lembrar) VALUES (?, ?, ?, ?, ?, ?)")
+    .bind(tipo, refId, await sha256Hex(token), daquiA(duracaoMs(tipo, lembrar)), agoraIso(), lembrar ? 1 : 0)
+    .run();
+  return token;
+}
+```
+
+4. Em `carregarSessao`:
+   - troque a consulta `"SELECT id, tipo, ref_id FROM sessoes WHERE token_hash = ? AND expira_em > ?"` por `"SELECT id, tipo, ref_id, lembrar FROM sessoes WHERE token_hash = ? AND expira_em > ?"`;
+   - na renovação, troque `daquiA(DURACAO_MS[sessao.tipo])` por `daquiA(duracaoMs(sessao.tipo, sessao.lembrar === 1))`;
+   - no objeto devolvido, acrescente `lembrar: sessao.lembrar === 1` (depois de `papeis`).
+
+Em `servidor/app.js`, troque `cabecalhos.append("Set-Cookie", cookieSessao(ctx.sessao.token, ctx.sessao.tipo));` por:
+
+```js
+  // Com "manter conectado", o cookie renovado também vale 30 dias.
+  cabecalhos.append("Set-Cookie", cookieSessao(ctx.sessao.token, ctx.sessao.tipo, ctx.sessao.lembrar));
+```
+
+Em `servidor/rotas/sessao.js`, no login, troque as linhas de `const token = await criarSessao(env, "escritorio", usuario.id);` até o fim do `return json(…)` por:
+
+```js
+    // "Manter conectado neste computador": só um true de verdade liga.
+    const lembrar = dados.manter === true;
+    const token = await criarSessao(env, "escritorio", usuario.id, { lembrar });
+    return json({ papel: "escritorio", nome: usuario.nome, admin: usuario.papel === "admin" }, 200, {
+      "Set-Cookie": cookieSessao(token, "escritorio", lembrar),
+    });
+```
+
+(`servidor/rotas/tablets.js` não muda: `criarSessao(env, "tablet", …)` e `cookieSessao(token, "tablet")` continuam valendo, com 365 dias.)
+
+- [ ] **Passo 5: Rodar e ver passar**
+
+Run: `npx vitest run test/sessao.test.js test/fundacao.test.js test/tablets.test.js`
+Esperado: PASSA (o tablet continua com `Max-Age=31536000`).
+
+- [ ] **Passo 6: A caixa no login**
+
+Em `sistema/js/escritorio/entrar.js`:
+1. Depois de `const [senha, setSenha] = useState("");`, acrescente `const [manter, setManter] = useState(false);`.
+2. Troque `aoEntrar(await api.post("/api/escritorio/login", { email, senha }));` por `aoEntrar(await api.post("/api/escritorio/login", { email, senha, manter }));`.
+3. Logo depois do `</label>` do campo Senha (antes da linha do `erro`), acrescente:
+
+```js
+      <label class="e-manter">
+        <input type="checkbox" checked=${manter} onChange=${(e) => setManter(e.currentTarget.checked)} />
+        <span>Manter conectado neste computador<br /><small class="dica">Fica 30 dias sem pedir a senha. Não marque em computador compartilhado.</small></span>
+      </label>
+```
+
+4. No comentário do topo, troque `Login do escritório (e-mail e senha).` por `Login do escritório (e-mail e senha), com "Manter conectado neste computador" (30 dias).`
+
+No fim de `sistema/css/escritorio.css` (antes do bloco `@media print`), acrescente:
+
+```css
+/* "Manter conectado neste computador", no login do escritório. */
+.e-manter { display: flex; align-items: flex-start; gap: 12px; cursor: pointer; }
+.e-manter input { flex: none; width: 22px; height: 22px; margin: 3px 0 0; accent-color: var(--primaria); }
+.e-manter small { font-size: 15px; }
+```
+
+Em `sistema/js/escritorio/app.js`, troque o comentário `// aberto precisa deixar ela expirar (8 h sem uso).` por `// aberto precisa deixar ela expirar (8 h sem uso, ou 30 dias com "manter conectado").`
+
+- [ ] **Passo 7: Contrato**
+
+Em `docs/sistema-api.md`:
+- nas Convenções, troque `Escritório: 8 h sem uso.` por `Escritório: 8 h sem uso, ou 30 dias com "Manter conectado neste computador" (`manter: true` no login).`;
+- na tabela "Sessão", troque o corpo do login `` `{ email, senha }` `` por `` `{ email, senha, manter? }` (`manter: true`: 30 dias) ``.
+
+- [ ] **Passo 8: Conferir no navegador (coordenação)**
+
+Fica para quem coordena, na passada única antes da implantação: no login do escritório, a caixa aparece desmarcada; com ela marcada, o cookie `atra_sessao` sai com validade de 30 dias (ferramentas do navegador → Aplicativo → Cookies); sem marcar, 8 h.
+
+- [ ] **Passo 9: Rodar a suíte e comitar**
+
+Run: `npm test`
+Esperado: PASSA.
+
+```bash
+git add migrations/0003_manter_conectado.sql servidor/sessao.js servidor/app.js servidor/rotas/sessao.js sistema/js/escritorio/entrar.js sistema/js/escritorio/app.js sistema/css/escritorio.css docs/sistema-api.md test/sessao.test.js test/fundacao.test.js
+git commit -m "Cria a opção Manter conectado neste computador no login do escritório
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+```
+
+---
+
+### Tarefa 11: Teste E2E da tela Site, documentação e `public/`
 
 **Arquivos:**
 - Criar: `e2e/site.spec.mjs`
@@ -3011,7 +3246,7 @@ edição do site (contato e fotos) é a tela **Site** do sistema
 
 ```markdown
 | `servidor/rotas/usuarios.js` | A regra do último admin ativo fica dentro dos comandos (`UPDATE` e `DELETE` das sessões, no mesmo lote) | Dois admins que se rebaixam ao mesmo tempo não deixam o sistema sem admin, e trocar a senha sempre derruba as sessões antigas (os dois comandos valem juntos) |
-| `servidor/site-versoes.js` | A importação só grava o padrão se o `content.json` não existir; erro ao ler o bucket, ou fotos no arquivo sem a variável `SITE_R2DEV_ANTIGO`, não grava nada | Gravar o padrão num erro passageiro faria o site perder as fotos (a tabela deixaria de estar vazia, e a primeira publicação apagaria as fotos sem uso) |
+| `servidor/site-versoes.js` | A importação só grava o padrão se o `content.json` não existir; erro ao ler o bucket, ou fotos no arquivo que não batem com `SITE_R2DEV_ANTIGO`, não grava nada | Gravar o padrão num erro passageiro faria o site perder as fotos (a tabela deixaria de estar vazia, e a primeira publicação apagaria as fotos sem uso) |
 | `servidor/site-fotos.js` | A limpeza só apaga foto que nenhuma versão guardada usa e que foi enviada há mais de 24 h; sem versões, não apaga nada | Restaurar nunca aponta para foto apagada, e foto enviada e ainda não publicada não some |
 | `functions/fotos/[arquivo].js` | Fotos do site servidas fora da `/api` | A API responde com `noindex` e `no-store`; foto pública precisa de cache longo |
 ```
@@ -3026,6 +3261,8 @@ edição do site (contato e fotos) é a tela **Site** do sistema
 - **Tela Site** (`/sistema/#/site`, só admin): contato e fotos do site, publicados pela barra "Publicar no site". O Histórico guarda as 30 últimas versões e restaura qualquer uma. As fotos ficam no bucket `atrasevenfotos` e saem pelo próprio site em `/fotos/<arquivo>`; as que nenhuma versão usa são apagadas 24 h depois do envio.
 - Localmente, a equipe entra com `equipe@atraseven.local` / `senha-local-123`. O E2E (`npm run e2e`) também cobre a tela Site.
 ```
+
+7. Na lista "App do escritório e testes E2E", acrescente ao fim: `- No login, "Manter conectado neste computador" deixa a sessão valer 30 dias sem uso naquele computador (sem marcar, 8 h). "Sair" encerra na hora.`
 
 - [ ] **Passo 4: `public/` e a revisão do que vai ao ar**
 
@@ -3047,12 +3284,12 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 
 ---
 
-### Tarefa 11: Implantação (preview, produção e conferência)
+### Tarefa 12: Implantação (preview, produção e conferência)
 
 **Arquivos:** nenhum novo. Esta tarefa mexe na conta Cloudflare e publica o site: **cada passo marcado com OK para e pede a confirmação do usuário**, dizendo exatamente o que vai acontecer.
 
 **Interfaces:**
-- Consome: o branch `site-no-sistema-fase-1` com as Tarefas 1 a 10; `wrangler` logado na conta da Cloudflare (o mesmo login usado nas migrações do sistema de relatórios).
+- Consome: o branch `site-no-sistema-fase-1` com as Tarefas 1 a 11; `wrangler` logado na conta da Cloudflare (o mesmo login usado nas migrações do sistema de relatórios).
 
 - [ ] **Passo 1: Conferência final, só local**
 
@@ -3071,7 +3308,7 @@ curl -s https://pub-291853dd93d44e30af1ee553fb6378dd.r2.dev/content.json -o .wra
 
 - [ ] **Passo 2 (OK do usuário): Preview**
 
-Peça o OK: "Vou criar o bucket R2 `atraseven-site-preview` (vazio, só para os previews de branch) e aplicar a migração 0002 no banco de **preview** (`atraseven-sistema-preview`). Nada muda em produção. Posso?"
+Peça o OK: "Vou criar o bucket R2 `atraseven-site-preview` (vazio, só para os previews de branch) e aplicar as migrações 0002 e 0003 no banco de **preview** (`atraseven-sistema-preview`). Nada muda em produção. Posso?"
 
 Com o OK:
 
@@ -3080,11 +3317,11 @@ npx wrangler r2 bucket create atraseven-site-preview
 npx wrangler d1 migrations apply atraseven-sistema-preview --remote --env preview
 ```
 
-Esperado: bucket criado; migração `0002_papeis_e_site.sql` aplicada sem erro.
+Esperado: bucket criado; migrações `0002_papeis_e_site.sql` e `0003_manter_conectado.sql` aplicadas sem erro.
 
 - [ ] **Passo 3 (OK do usuário): Produção**
 
-Peça o OK: "Vou (1) aplicar a migração 0002 no banco de **produção**: a coluna `papel` (os usuários de hoje viram admin) e a tabela `site_versoes`. Os dados existentes não mudam. Depois, (2) juntar o branch na `main` e enviar ao GitHub: o Cloudflare publica o site novo em 1 a 2 minutos. Na primeira visita, o conteúdo e as 19 fotos são importados do `content.json`, e o `adm.html` passa a levar para a tela Site. Posso?"
+Peça o OK: "Vou (1) aplicar as migrações 0002 e 0003 no banco de **produção**: a coluna `papel` (os usuários de hoje viram admin), a tabela `site_versoes` e a marca de "manter conectado" nas sessões. Os dados existentes não mudam. Depois, (2) juntar o branch na `main` e enviar ao GitHub: o Cloudflare publica o site novo em 1 a 2 minutos. Na primeira visita, o conteúdo e as 19 fotos são importados do `content.json`, e o `adm.html` passa a levar para a tela Site. Posso?"
 
 Com o OK, **nesta ordem** (o código novo lê a coluna `papel`, então a migração vem antes):
 
@@ -3149,8 +3386,9 @@ Peça também que ele compartilhe o link do site no WhatsApp (pode ser para si m
 | 6.6 Site público (`content.js`, CSP, `adm.html` sai, `_redirects`) | Tarefa 8 |
 | 6.7 Logo e prévia ao compartilhar | Tarefa 9 |
 | 11 Segurança | Tarefas 1, 2, 5, 6 e 8 |
-| 12 Testes (Fase 1 e E2E) | Tarefas 1 a 7 e 10 |
-| 13 Implantação (binding `SITE`, bucket de preview com OK, `SITE_R2DEV_ANTIGO`, migrações preview → produção, conferência das 19 fotos) | Tarefas 5 e 11 |
+| 12 Testes (Fase 1 e E2E) | Tarefas 1 a 7, 10 e 11 |
+| 13 Implantação (binding `SITE`, bucket de preview com OK, `SITE_R2DEV_ANTIGO`, migrações preview → produção, conferência das 19 fotos) | Tarefas 5 e 12 |
+| Pedidos do usuário durante a execução: um login só (link "Área restrita") e "Manter conectado neste computador" (30 dias) | Tarefas 8 e 10 |
 
 `CONTATO_DESTINO` (spec 13) é da Fase 2 e não entra aqui.
 
