@@ -16,7 +16,6 @@ const OUT = path.join(ROOT, "public");
 
 const FILES = [
   "index.html",
-  "adm.html",
   "privacidade.html",
   "favicon.svg",
   "_redirects",
@@ -28,7 +27,6 @@ const FILES = [
   "js/redutor-bg.js",
   "js/main.js",
   "js/content.js",
-  "js/adm.js",
 ];
 
 // Pastas copiadas inteiras. sistema/ é o app do tablet (/sistema); ele só

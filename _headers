@@ -8,22 +8,22 @@
 # algum dia voltar um handler inline, ele para de funcionar — corrija o
 # HTML em vez de afrouxar esta linha.
 #
-# style-src PRECISA de 'unsafe-inline': index.html, adm.html e
+# style-src PRECISA de 'unsafe-inline': index.html e
 # privacidade.html trazem <style> no <head> e alguns atributos style=".
 # Injeção de CSS é bem menos grave que de script.
 #
 # Domínios liberados:
 #   fonts.googleapis.com  → folha de estilo das fontes
 #   fonts.gstatic.com     → arquivos .woff2 das fontes
-#   pub-*.r2.dev          → fotos enviadas pela área ADM (bucket R2)
-#   atra-seven-api...     → API no Render (conteúdo, contato, login)
+#   atra-seven-api...     → API no Render (só o formulário de contato, até a Fase 2)
 #   challenges.cloudflare.com → Turnstile: o script do widget (script-src)
 #                               e o iframe do desafio (frame-src)
 #   static.cloudflareinsights.com → Web Analytics: o beacon (script-src)
 #   cloudflareinsights.com        → destino da medição do beacon (connect-src)
+# As fotos do site saem do próprio endereço (/fotos/<arquivo>): img-src 'self'.
 
 /*
-  Content-Security-Policy: default-src 'self'; script-src 'self' https://challenges.cloudflare.com https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https://pub-291853dd93d44e30af1ee553fb6378dd.r2.dev; connect-src 'self' https://atra-seven-api.onrender.com https://cloudflareinsights.com; frame-src https://challenges.cloudflare.com; frame-ancestors 'none'; base-uri 'none'; object-src 'none'; form-action 'self'
+  Content-Security-Policy: default-src 'self'; script-src 'self' https://challenges.cloudflare.com https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' https://atra-seven-api.onrender.com https://cloudflareinsights.com; frame-src https://challenges.cloudflare.com; frame-ancestors 'none'; base-uri 'none'; object-src 'none'; form-action 'self'
   X-Frame-Options: DENY
   X-Content-Type-Options: nosniff
   Referrer-Policy: strict-origin-when-cross-origin

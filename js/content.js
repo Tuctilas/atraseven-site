@@ -1,9 +1,9 @@
 /**
- * content.js | Carrega o conteúdo editável (contato + fotos) da API.
- * Degrada com elegância: se a API falhar, mantém os padrões do HTML e usa placeholders.
+ * content.js | Carrega o conteúdo editável (contato e fotos) do próprio
+ * site: /api/site/conteudo, publicado pela tela Site do sistema.
+ * Degrada com elegância: se a leitura falhar, mantém os padrões do HTML.
  */
 (function () {
-  const API = window.ATRA_API || "https://atra-seven-api.onrender.com";
   const WA_TEXT = "Olá! Vim pelo site da ATRA SEVEN e gostaria de solicitar um orçamento.";
 
   document.addEventListener("DOMContentLoaded", init);
@@ -11,22 +11,23 @@
   async function init() {
     let content = null;
     try {
-      const r = await fetch(API + "/api/content", { cache: "no-store" });
+      // no-cache: o navegador confere a cada visita e recebe 304 (sem corpo) se nada mudou.
+      const r = await fetch("/api/site/conteudo", { cache: "no-cache" });
       if (r.ok) content = await r.json();
-    } catch (_) { /* offline / API fora do ar — usa os padrões do HTML */ }
+    } catch (_) { /* fora do ar — usa os padrões do HTML */ }
 
-    if (content && content.contact) applyContact(content.contact);
-    buildCarousel(content && content.presentation ? content.presentation : []);
-    buildServicePanels(content && content.services ? content.services : {});
+    if (content && content.contato) applyContact(content.contato);
+    buildCarousel(content && content.apresentacao ? content.apresentacao : []);
+    buildServicePanels(content && content.servicos ? content.servicos : {});
   }
 
   /* ── contato (WhatsApp, e-mail, LinkedIn) ── */
   function applyContact(c) {
-    const num = String(c.whatsappNumber || "").replace(/[^0-9]/g, "");
+    const num = String(c.whatsappNumero || "").replace(/[^0-9]/g, "");
     const waHref = "https://wa.me/" + num + "?text=" + encodeURIComponent(WA_TEXT);
     const wa = document.getElementById("c-whatsapp");
     const waFloat = document.getElementById("wa-float");
-    if (wa && num) { wa.href = waHref; if (c.whatsappLabel) wa.textContent = c.whatsappLabel; }
+    if (wa && num) { wa.href = waHref; if (c.whatsappRotulo) wa.textContent = c.whatsappRotulo; }
     if (waFloat && num) waFloat.href = waHref;
 
     const em = document.getElementById("c-email");
@@ -66,8 +67,8 @@
       const slide = document.createElement("div");
       slide.className = "slide";
       const img = document.createElement("img");
-      img.src = p.url; img.alt = p.caption || "Foto ATRA SEVEN"; img.loading = "lazy";
-      if (p.position) img.style.objectPosition = p.position;
+      img.src = p.url; img.alt = p.legenda || "Foto ATRA SEVEN"; img.loading = "lazy";
+      if (p.posicao) img.style.objectPosition = p.posicao;
       slide.appendChild(img);
       track.appendChild(slide);
     });
@@ -150,12 +151,12 @@
         const fig = document.createElement("figure");
         fig.className = "svc-photo";
         const img = document.createElement("img");
-        img.src = p.url; img.alt = p.caption || "Serviço ATRA SEVEN"; img.loading = "lazy";
-        if (p.position) img.style.objectPosition = p.position;
+        img.src = p.url; img.alt = p.legenda || "Serviço ATRA SEVEN"; img.loading = "lazy";
+        if (p.posicao) img.style.objectPosition = p.posicao;
         fig.appendChild(img);
-        if (p.caption) {
+        if (p.legenda) {
           const cap = document.createElement("figcaption");
-          cap.textContent = p.caption;
+          cap.textContent = p.legenda;
           fig.appendChild(cap);
         }
         inner.appendChild(fig);

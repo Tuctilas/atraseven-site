@@ -10,3 +10,8 @@
 /contato.html              /#contato     301
 /clientes.html             /             301
 /informaccedilotildees.html /            301
+
+# Área administrativa antiga (adm.html, que usava a API do Render): a edição
+# do site agora é a tela Site do sistema. Favoritos e links antigos caem lá.
+/adm.html                  /sistema/#/site   301
+/adm                       /sistema/#/site   301
