@@ -12,6 +12,8 @@ import { faltandoLocal } from "../relatorio-local.js";
 import { Cabecalho, Carregando, ErroCarga, IndicadorSalvamento } from "../componentes.js";
 import { AbaIdentificacao } from "./aba-identificacao.js";
 import { AbaChecklist } from "./aba-checklist.js";
+import { AbaFotos } from "./aba-fotos.js";
+import { AbaPecasHoras } from "./aba-pecas.js";
 import { AbaEnviar } from "./aba-enviar.js";
 
 const ABAS = [
@@ -114,6 +116,8 @@ export function TelaRelatorio({ id, aba, tecnico }) {
     <main class="aba-conteudo">
       ${aba === "identificacao" && html`<${AbaIdentificacao} ...${props} />`}
       ${aba === "checklist" && html`<${AbaChecklist} ...${props} />`}
+      ${aba === "fotos" && html`<${AbaFotos} ...${props} />`}
+      ${aba === "pecas" && html`<${AbaPecasHoras} ...${props} />`}
       ${aba === "enviar" && html`<${AbaEnviar} ...${props} />`}
     </main>
   </div>`;
