@@ -21,7 +21,7 @@ describe("rotas do escritório", () => {
     expect(lerRotaEscritorio("#/clientes/4")).toEqual({ nome: "cliente", id: 4 });
     expect(lerRotaEscritorio("#/equipamentos/9")).toEqual({ nome: "equipamento", id: 9 });
     expect(lerRotaEscritorio("#/tipos/2")).toEqual({ nome: "tipo", id: 2 });
-    for (const nome of ["tecnicos", "tipos", "tablets", "usuarios"]) expect(lerRotaEscritorio(`#/${nome}`)).toEqual({ nome });
+    for (const nome of ["tecnicos", "tipos", "tablets", "usuarios", "site"]) expect(lerRotaEscritorio(`#/${nome}`)).toEqual({ nome });
     for (const ruim of ["#/relatorios/abc", "#/clientes/0", "#/qualquer", "#/tipos/2/x"]) {
       expect(lerRotaEscritorio(ruim)).toEqual({ nome: "relatorios", filtros: {} });
     }
@@ -72,7 +72,7 @@ describe("regras do escritório", () => {
     for (const nome of ["relatorios", "relatorio", "clientes", "cliente", "equipamento", "entrar"]) {
       expect(podeAbrir(nome, false)).toBe(true);
     }
-    for (const nome of ["tecnicos", "tipos", "tipo", "tablets", "usuarios"]) {
+    for (const nome of ["tecnicos", "tipos", "tipo", "tablets", "usuarios", "site"]) {
       expect(podeAbrir(nome, false)).toBe(false);
       expect(podeAbrir(nome, undefined)).toBe(false);
       expect(podeAbrir(nome, true)).toBe(true);

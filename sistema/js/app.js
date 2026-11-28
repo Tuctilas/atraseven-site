@@ -27,7 +27,7 @@ const AVISO_PERDA = {
  * sessão, eles abrem o login, e depois do login o app volta para o mesmo
  * endereço (um favorito com filtros, por exemplo).
  */
-const ROTA_ESCRITORIO = /^#\/(entrar|relatorios|clientes|equipamentos|tecnicos|tipos|tablets|usuarios)(\/|\?|$)/;
+const ROTA_ESCRITORIO = /^#\/(entrar|relatorios|clientes|equipamentos|tecnicos|tipos|tablets|usuarios|site)(\/|\?|$)/;
 
 function App() {
   const rota = useRota();

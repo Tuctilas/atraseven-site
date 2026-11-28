@@ -112,6 +112,40 @@
 .e-codigo { text-align: center; }
 .e-codigo-numero { margin: 8px 0; font: 72px/1 var(--font-display); letter-spacing: 0.3em; color: var(--primaria-escura); }
 
+/* ── Tela Site ────────────────────────────────────────────── */
+.e-abas { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 16px; border-bottom: 1px solid var(--borda); }
+.e-aba {
+  min-height: 44px; padding: 0 18px; border: 0; border-bottom: 3px solid transparent; background: none;
+  color: var(--texto-2); font: 600 18px var(--font-cond); cursor: pointer;
+}
+.e-aba-atual { color: var(--primaria-escura); border-bottom-color: var(--primaria); }
+.e-site-bloco-topo { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+.e-site-bloco-topo .e-subtitulo { flex: 1; margin: 0; }
+.e-site-fotos { list-style: none; margin: 12px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 16px; }
+.e-site-foto { display: flex; flex-direction: column; gap: 8px; }
+.e-site-miniatura { position: relative; aspect-ratio: 4 / 3; overflow: hidden; border-radius: 8px; background: var(--superficie-2); }
+.e-site-miniatura img { width: 100%; height: 100%; object-fit: cover; }
+/* Grade 3×3 sobre a miniatura: o ponto escolhido é o que fica visível quando o site corta a foto. */
+.e-site-pontos { position: absolute; inset: 0; display: grid; grid-template: repeat(3, 1fr) / repeat(3, 1fr); }
+.e-site-pontos button { position: relative; padding: 0; border: 0; background: none; cursor: crosshair; }
+.e-site-pontos button::after {
+  content: ""; position: absolute; left: 50%; top: 50%; width: 14px; height: 14px; margin: -7px;
+  border: 2px solid #fff; border-radius: 50%; background: rgba(0, 0, 0, 0.3); opacity: 0;
+}
+.e-site-miniatura:hover .e-site-pontos button::after, .e-site-pontos button:focus-visible::after { opacity: 1; }
+.e-site-pontos .e-site-ponto-atual::after { opacity: 1; background: var(--primaria); }
+.e-site-foto-acoes { display: flex; gap: 6px; }
+.e-site-foto-acoes .perigo { margin-left: auto; }
+.e-no-ar { background: var(--primaria-suave); color: var(--primaria-escura); }
+/* Fica presa no rodapé da tela enquanto se rola a página. */
+.e-barra-publicar {
+  position: sticky; bottom: 0; z-index: 3; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px;
+  margin-top: 16px; padding: 12px 16px; border: 1px solid var(--borda); border-radius: var(--raio);
+  background: var(--fundo); box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.06);
+}
+.e-barra-publicar span { flex: 1; color: var(--texto-2); }
+.e-barra-alterado span { color: var(--primaria-escura); font-weight: 700; }
+
 .so-impressao { display: none; }
 
 @media (max-width: 800px) {

@@ -6,13 +6,13 @@
  *   #/relatorios[?status=&cliente_id=&os=&tecnico_id=&de=&ate=&q=&pagina=]
  *   #/relatorios/12           ver relatório
  *   #/clientes[?q=&pagina=]   #/clientes/4    #/equipamentos/9
- *   #/tecnicos  #/tipos  #/tipos/2 (editor de checklist)  #/tablets  #/usuarios
+ *   #/tecnicos  #/tipos  #/tipos/2 (editor de checklist)  #/tablets  #/usuarios  #/site
  *   #/entrar                  login (sem sessão)
  */
 import { query } from "../api.js";
 
 const FILTROS = ["status", "cliente_id", "os", "tecnico_id", "de", "ate", "q", "pagina"];
-const SIMPLES = ["tecnicos", "tipos", "tablets", "usuarios"];
+const SIMPLES = ["tecnicos", "tipos", "tablets", "usuarios", "site"];
 
 const id = (texto) => (/^[1-9]\d{0,9}$/.test(texto ?? "") ? Number(texto) : null);
 const pagina = (texto) => id(texto) ?? 1;

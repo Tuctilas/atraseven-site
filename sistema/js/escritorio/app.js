@@ -13,6 +13,7 @@ import { TelaRelatorioEscritorio } from "./relatorio.js";
 import { TelaClientes, TelaCliente, TelaEquipamento } from "./clientes.js";
 import { TelaTecnicos, TelaTablets, TelaUsuarios } from "./cadastros.js";
 import { TelaTipos, TelaTipo } from "./tipos.js";
+import { TelaSite } from "./site.js";
 
 const MENU = [
   ["relatorios", "Relatórios"],
@@ -21,6 +22,7 @@ const MENU = [
   ["tipos", "Tipos e checklists"],
   ["tablets", "Tablets"],
   ["usuarios", "Usuários"],
+  ["site", "Site"],
 ];
 
 /** Item do menu aceso para cada rota. */
@@ -47,6 +49,8 @@ function tela(rota, admin) {
       return html`<${TelaTablets} />`;
     case "usuarios":
       return html`<${TelaUsuarios} />`;
+    case "site":
+      return html`<${TelaSite} />`;
     default:
       return html`<${TelaRelatorios} filtros=${rota.filtros ?? {}} />`;
   }
