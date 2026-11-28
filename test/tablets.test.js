@@ -31,13 +31,20 @@ describe("código de ativação", () => {
 });
 
 describe("ativação", () => {
-  it("ativa o tablet com o código e dá cookie de 365 dias", async () => {
+  it("ativa o tablet com o código e dá cookie de 90 dias sem uso", async () => {
     const { cookie } = await entrarEscritorio();
     const { dados: c } = await gerar(cookie, "Tablet Galpão");
     const { status, dados, res } = await ativar(c.codigo);
     expect(status).toBe(201);
     expect(dados).toEqual({ papel: "tablet", nome: "Tablet Galpão" });
-    expect(res.headers.get("Set-Cookie")).toContain("Max-Age=31536000");
+    expect(res.headers.get("Set-Cookie")).toContain("Max-Age=7776000");
+    const dias = async () => (Date.parse((await env.DB.prepare("SELECT expira_em FROM sessoes WHERE tipo = 'tablet'").first()).expira_em) - Date.now()) / 86400000;
+    expect(await dias()).toBeGreaterThan(89.9);
+    expect(await dias()).toBeLessThanOrEqual(90);
+    // Tablet em uso não percebe: cada uso renova os 90 dias.
+    await env.DB.prepare("UPDATE sessoes SET expira_em = ? WHERE tipo = 'tablet'").bind(new Date(Date.now() + 86400000).toISOString()).run();
+    expect((await chamar("GET", "/api/sessao", { cookie: cookieDe(res) })).status).toBe(200);
+    expect(await dias()).toBeGreaterThan(89.9);
     const sessao = await chamar("GET", "/api/sessao", { cookie: cookieDe(res) });
     expect(sessao.dados).toEqual({
       papel: "tablet",

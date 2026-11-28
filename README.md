@@ -131,28 +131,30 @@ nem trocar fotos do bucket que o site novo usa.
 > ~1s de fora. Por isso o contato sai pela **API HTTP do Resend**. O
 > caminho SMTP continua no código só para desenvolvimento local.
 
-O conteúdo e as imagens ficam no **Cloudflare R2** (`js/store.js`, via API
-S3-compatível). Variáveis de ambiente necessárias no Render:
-
 > Desde a Fase 1 do site no sistema, o site lê o conteúdo de
 > `/api/site/conteudo` (D1 do sistema, com histórico) e as fotos de `/fotos/`
 > (bucket `atrasevenfotos`, binding `SITE`). O `content.json` do bucket só
 > serviu para a importação inicial; o Render não lê mais as fotos para o site.
 
+O `js/store.js` **só lê** o `content.json` antigo: do R2, se as variáveis
+`R2_*` existirem; senão, de `data/content.json` ou o conteúdo padrão. Ele não
+grava nem apaga nada no R2. Variáveis de ambiente que o Render usa:
+
 | Variável | Descrição |
 |---|---|
-| `R2_ACCOUNT_ID` | ID da conta Cloudflare |
-| `R2_ACCESS_KEY_ID` | Access Key do token de API do R2 |
-| `R2_SECRET_ACCESS_KEY` | Secret do token de API do R2 |
-| `R2_BUCKET` | Nome do bucket (ex.: `atraseven-fotos`) |
-| `R2_PUBLIC_BASE` | URL pública do bucket (r2.dev ou domínio próprio) |
-| `ADMIN_EMAIL` | E-mail que faz login no painel |
-| `ADMIN_PASSWORD_HASH` | Hash bcrypt da senha (sem isto, o acesso é bloqueado) |
-| `JWT_SECRET` | Segredo para assinar os tokens de sessão |
 | `RESEND_API_KEY` | Chave da API do Resend — **é o que envia o formulário em produção** |
 | `RESEND_FROM` | Remetente, do subdomínio verificado (padrão: `Site ATRA SEVEN <site@envio.atraseven.com.br>`) |
 | `CONTACT_EMAIL` | Caixa que recebe as solicitações (padrão: `vendas@atraseven.com.br`) |
+| `TURNSTILE_SECRET` | Secret do Turnstile, o anti-robô do formulário (ver abaixo) |
 | `SMTP_HOST` / `SMTP_USER` / `SMTP_PASS` | Só desenvolvimento local — inútil no Render, que bloqueia SMTP |
+
+**Podem ser apagadas do Render** (painel do Render → *Environment*), porque o
+ADM antigo foi desligado e o Render não escreve mais no R2:
+`ADMIN_PASSWORD_HASH`, `JWT_SECRET`, `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`,
+`R2_SECRET_ACCESS_KEY`, `R2_BUCKET` e `R2_PUBLIC_BASE` (e `ADMIN_EMAIL`, se
+existir: o código não usa mais). Sem elas, o app sobe normalmente e o
+`GET /api/content` do keep-alive devolve o conteúdo padrão. Depois de apagar,
+revogue no Cloudflare (*R2 → Manage R2 API Tokens*) o token que o Render usava.
 
 ### Por que um subdomínio de envio
 
@@ -166,36 +168,13 @@ justamente o registro que não pode quebrar.
 O visitante entra como `reply_to`, então responder a mensagem no cliente
 de e-mail vai direto para ele, mesmo o remetente sendo do subdomínio.
 
-Gerar o hash da senha do admin (requer `npm install` antes — o comando
-depende do `bcryptjs`, que não vem instalado num clone limpo):
-
-```bash
-npm install
-```
-
-```bash
-node -e "console.log(require('bcryptjs').hashSync(process.argv[1],10))" "SUA_SENHA"
-```
-
-Conferir se um hash corresponde a uma senha:
-
-```bash
-node -e "console.log(require('bcryptjs').compareSync(process.argv[1],process.argv[2]))" "SUA_SENHA" 'O_HASH'
-```
-
-> Sem `ADMIN_PASSWORD_HASH` definido no Render, o login falha com
-> "E-mail ou senha inválidos" para qualquer senha — o código recusa
-> fechado de propósito. A mensagem não distingue os dois casos; para
-> saber qual é, veja os logs do Render.
-
 ## Segurança — decisões que não devem ser desfeitas
 
 | Onde | Regra | Por quê |
 |---|---|---|
 | `api-example.js` | `app.set("trust proxy", 1)` | Sem isto, atrás do Render todos os visitantes compartilham um `req.ip` e os rate limits viram um balde global: 5 contatos/hora no site inteiro, e qualquer um tranca o login do ADM |
 | `_headers` | `script-src` sem `'unsafe-inline'` | Não há `<script>` inline nem `onclick=` no HTML. Se voltar um handler inline ele para de funcionar — corrija o HTML, não afrouxe a CSP |
-| `store.js` | Lista de permissão de MIME, sem SVG | `/^image\//` aceitaria `image/svg+xml`, e SVG executa `<script>` no domínio público do bucket |
-| `store.js` | `deleteImage` exige prefixo `photos/` | Sem isso a rota de excluir foto apaga qualquer chave do bucket, inclusive o `content.json`, que é o "banco" do site |
+| `store.js` | Só lê o `content.json`; não grava nem apaga no R2 | O bucket é o mesmo do site novo (`atrasevenfotos`): o Render não tem por que trocar nem apagar fotos, e as chaves do R2 podem sair do ambiente dele |
 | `api-example.js` | `requireTLS: true` no SMTP | Sem isso, se o servidor não oferecer STARTTLS a senha SMTP viaja em texto puro |
 | `api-example.js` | `app.disable("x-powered-by")` | Não anunciar o framework/versão para casamento com CVEs |
 | `api-example.js` | Handlers 404 e de erro em JSON | Sem eles, o Express responde a página HTML "Cannot GET" e transforma a rejeição de CORS num 500 com stack |
@@ -287,6 +266,9 @@ Decisões que não devem ser desfeitas:
 | `servidor/rotas/sessao.js` | PBKDF2 roda mesmo com e-mail inexistente | Tempo de resposta igual não revela quais e-mails existem |
 | `servidor/rotas/relatorios.js` | Checklist copiado na criação do relatório | Editar o modelo não pode mudar relatórios antigos |
 | `servidor/limites.js` | A tentativa é contada antes de verificar; login certo devolve a vaga do IP | Requisições simultâneas não furam o limite, e o escritório que sai por um IP só não se tranca |
+| `servidor/limites.js` | Chave já bloqueada não grava; o login conta o IP antes do e-mail; o login e a ativação apagam tentativas de mais de 1 dia, sessões e códigos vencidos | Uma inundação de pedidos não enche o banco nem gasta a cota diária de gravações, e o IP não fica guardado para sempre |
+| `servidor/app.js` | Em produção, a API só atende nos endereços de `HOSTS_DA_API` | Cada deploy do Pages fica no ar para sempre no próprio endereço; sem a trava, um deploy antigo, com regras já corrigidas, usaria o banco real |
+| `servidor/sessao.js` | Cookie `__Host-atra_sessao` | Só o www grava o cookie: outro subdomínio de `atraseven.com.br` (como a hospedagem da HostGator) não consegue pôr uma sessão dele no navegador de alguém |
 | `servidor/app.js` | `X-Tecnico` conferido uma vez, antes da rota, em toda escrita do tablet | Nenhuma rota nova esquece de identificar o técnico |
 | `migrations/` | `id_local` único em relatórios, peças, horas e fotos | A fila do tablet reenvia quando a rede falha; sem isso, cada reenvio vira uma duplicata |
 | `servidor/rotas/tablets.js` | Cada erro de ativação conta contra todos os códigos válidos (5 erros invalidam) | Torna o chute do código inviável. Efeito colateral aceito: qualquer pessoa pode invalidar os códigos pendentes errando 5 vezes; basta o escritório gerar outro código |
@@ -332,7 +314,7 @@ Abra `http://localhost:8788/sistema/` e ative com o código **123456**. Os dados
 - O menu mostra quantos relatórios enviados ainda não foram abertos. Os filtros da lista ficam no endereço: dá para recarregar e guardar nos favoritos.
 - "Imprimir / Salvar PDF", no relatório, usa a impressão do navegador com uma folha própria (marca no topo, sem menu, fotos em grade).
 - `npm run e2e` roda o caminho completo no Edge do PC (Playwright, sem baixar navegador): o escritório autoriza um tablet, dois tablets preenchem e enviam o mesmo relatório, e o escritório recebe e reabre. Ele sobe um servidor próprio na porta 8799, com banco em `.wrangler/e2e`, recriado a cada execução.
-- No login, "Manter conectado neste computador" deixa a sessão valer 30 dias sem uso naquele computador (sem marcar, 8 h). "Sair" encerra na hora.
+- No login, "Manter conectado neste computador" deixa a sessão valer 30 dias sem uso naquele computador (sem marcar, 8 h). Mesmo em uso, ela vale no máximo 90 dias desde o login (sem marcar, 24 h). "Sair" encerra na hora; "Sair de todos os computadores", no menu, encerra todas as sessões da pessoa, inclusive a atual.
 
 ### Papéis e tela Site
 
@@ -352,3 +334,22 @@ Abra `http://localhost:8788/sistema/` e ative com o código **123456**. Os dados
 
 - **Sem a chave**, o "Esqueci minha senha" não envia nada (a tela mostra a mesma mensagem, que manda falar com o administrador), e o admin manda o link de senha nova pela tela Usuários.
 - O endereço dos links vem de `SITE_URL`, no `wrangler.toml` (só na produção: `https://www.atraseven.com.br`). Nos previews, o link usa o endereço do próprio preview. No computador, para o link apontar para o servidor local, ponha `SITE_URL=http://localhost:8788` num arquivo `.dev.vars` na pasta do projeto (ele fica fora do git).
+### Segurança e cópias de segurança
+
+- **`HOSTS_DA_API`.** Cada deploy do Pages continua no ar no próprio endereço (`<hash>.atraseven-site.pages.dev`). Em produção, a API só atende nos endereços desta variável (`[vars]` do `wrangler.toml`, hoje `www.atraseven.com.br`; lista separada por vírgula). Em qualquer outro, responde 404 sem tocar no banco. O preview não tem a variável e atende em qualquer endereço; `localhost` sempre passa. Se o sistema ganhar outro endereço oficial, acrescente-o à lista.
+- **Cópias, toda semana.** As cópias têm dados pessoais e hashes de senha: guarde fora do repositório (pasta pessoal com cópia na nuvem, ou disco externo), **nunca no git**. A pasta `backups/` está no `.gitignore` só por segurança: tire o arquivo de lá depois de gerar.
+
+  ```bash
+  # Banco (D1): um arquivo .sql por semana
+  npx wrangler d1 export atraseven-sistema --remote --output=backups/AAAA-MM-DD.sql
+
+  # Voltar o banco a um ponto no tempo (Time Travel do D1, automático): ver onde está
+  npx wrangler d1 time-travel info atraseven-sistema
+
+  # Fotos (R2 não guarda versões): "copy", nunca "sync", para a cópia não apagar o que sumiu.
+  # "r2-leitura" é um remoto do rclone com um token do R2 SÓ DE LEITURA, limitado a estes dois buckets.
+  rclone copy r2-leitura:atraseven-sistema "<pasta das cópias>/atraseven-sistema"
+  rclone copy r2-leitura:atrasevenfotos "<pasta das cópias>/atrasevenfotos"
+  ```
+
+- **Tablet perdido ou levado:** revogue na tela **Tablets** do sistema (`/sistema/#/tablets`). Ele perde o acesso na hora. Um tablet parado há 90 dias também perde o acesso sozinho.

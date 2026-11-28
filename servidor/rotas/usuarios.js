@@ -37,7 +37,7 @@ export function registrar(add) {
     const dados = await lerJson(request);
     const nome = texto(dados, "nome", { obrigatorio: true, max: 120 });
     const email = emailValido(dados);
-    const senha = senhaValida(dados);
+    const senha = senhaValida(dados, email);
     const existe = await env.DB.prepare("SELECT 1 FROM usuarios_escritorio WHERE email = ?").bind(email).first();
     if (existe) throw new ErroHttp(409, "Já existe um usuário com este e-mail.", { codigo: "email_em_uso" });
     const { hash, salt } = await hashSenha(senha);
@@ -50,7 +50,7 @@ export function registrar(add) {
 
   add("PATCH", "/api/usuarios/:id", ["admin"], async ({ request, env, params, sessao }) => {
     const id = idDaRota(params.id);
-    await primeiroOu404(env, "SELECT id FROM usuarios_escritorio WHERE id = ?", [id], "Usuário não encontrado.");
+    const alvo = await primeiroOu404(env, "SELECT id, email FROM usuarios_escritorio WHERE id = ?", [id], "Usuário não encontrado.");
     const dados = await lerJson(request);
     const valores = textos(dados, { nome: { obrigatorio: true, max: 120 } }, { parcial: true });
     const proprio = id === sessao.refId;
@@ -58,7 +58,7 @@ export function registrar(add) {
     let tiraAdmin = false;
 
     if (presente(dados, "senha")) {
-      const { hash, salt } = await hashSenha(senhaValida(dados));
+      const { hash, salt } = await hashSenha(senhaValida(dados, alvo.email));
       valores.senha_hash = hash;
       valores.senha_salt = salt;
       derrubarOutrasSessoes = true;

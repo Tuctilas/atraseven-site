@@ -9,10 +9,25 @@ Desenho geral e motivos: `docs/superpowers/specs/2026-11-27-sistema-relatorios-m
 ## Convenções
 
 - Tudo em `/api`, JSON em UTF-8 (exceto upload e download de foto).
-- **Sessão** por cookie `atra_sessao` (`HttpOnly`): o front não lê nem
-  manda o token; basta `fetch(..., { credentials: "same-origin" })`.
-  Escritório: 8 h sem uso, ou 30 dias com "Manter conectado neste computador" (`manter: true` no login). Tablet: 365 dias sem uso. Toda resposta
-  autenticada renova o cookie.
+- **Endereço:** em produção, a API só atende em `www.atraseven.com.br`
+  (variável `HOSTS_DA_API` do `wrangler.toml`, lista separada por vírgula).
+  Em qualquer outro endereço, como um deploy antigo em
+  `<hash>.atraseven-site.pages.dev`, toda rota responde `404`, antes de
+  qualquer acesso ao banco. O preview (sem a variável), os testes e
+  `localhost`/`127.0.0.1` atendem em qualquer endereço.
+- **Sessão** por cookie `__Host-atra_sessao` (`HttpOnly; Secure;
+  SameSite=Strict; Path=/`, sem `Domain`): o front não lê nem manda o token;
+  basta `fetch(..., { credentials: "same-origin" })`. O nome antigo,
+  `atra_sessao`, continua aceito durante a troca (com os dois, vale o novo):
+  toda resposta que renova a sessão grava o nome novo e apaga o antigo, então
+  computadores e tablets migram no próximo uso, sem novo login.
+- **Validade:** escritório, 8 h sem uso, ou 30 dias com "Manter conectado
+  neste computador" (`manter: true` no login), e no máximo 24 h desde o login
+  (90 dias com "manter conectado"), mesmo em uso. Tablet: 90 dias sem uso, sem
+  prazo máximo. Toda resposta autenticada renova o cookie.
+- **Corpo JSON** de até 64 KB. Acima disso, `413` "Pedido grande demais.",
+  contando os bytes que chegam (com ou sem `Content-Length`). Foto vai por
+  `multipart/form-data`, com o limite próprio de 5 MB.
 - **Escrita** (`POST`, `PUT`, `PATCH`, `DELETE`) só com `Origin` igual à do
   site (o navegador já manda). Outra origem: `403`.
 - **`X-Tecnico: <id>`** é obrigatório em **toda escrita do tablet** (inclusive
@@ -49,7 +64,7 @@ Todo erro é JSON:
 | 401 | `sem_sessao` | Sessão expirou ou tablet revogado: tela de entrada, **preservando a fila** |
 | 401 | — | Só no login: e-mail ou senha inválidos (também para quem ainda não criou a senha pelo convite) |
 | 403 | — | Papel sem permissão ou `Origin` errado (bug do front) |
-| 404 | — | Não existe |
+| 404 | — | Não existe (ou a API foi chamada fora do endereço oficial) |
 | 404 | `link_invalido` | Link de senha vencido, já usado, trocado por um mais novo ou de usuário desativado: pedir outro |
 | 405 | — | Método errado na rota (bug do front) |
 | 409 | `nao_editavel` | Relatório não está mais em andamento: passar para só leitura e tirar a alteração da fila |
@@ -61,10 +76,10 @@ Todo erro é JSON:
 | 409 | `ultimo_admin` | Rebaixar ou desativar deixaria o sistema sem admin ativo |
 | 409 | `site_alterado` | Outra pessoa publicou o site depois que a tela carregou: recarregar |
 | 409 | `nome_em_uso` | Já existe tipo de redutor com o nome |
-| 413 | — | Foto acima de 5 MB |
+| 413 | — | Foto acima de 5 MB, ou corpo JSON acima de 64 KB ("Pedido grande demais.") |
 | 415 | — | Foto que não é JPEG, PNG ou WebP (no site, também GIF e AVIF) |
 | 422 | `incompleto` | Envio com itens faltando; `faltando` lista cada um |
-| 429 | `muitas_tentativas` | Limite de login, de ativação, de pedido de link de senha ou de criar senha |
+| 429 | `muitas_tentativas` | Limite de login (5 a cada 15 min por IP e por e-mail), de ativação (10 por hora por IP), de pedido de link de senha ou de criar senha. IPv6 conta pelo prefixo /64 |
 | 500 | — | Erro interno; pode reenviar |
 
 ## Fila do tablet e reenvio
@@ -76,7 +91,10 @@ A fila do tablet reenvia quando a rede falha. Para o reenvio ser seguro:
   (`crypto.randomUUID()`), de 8 a 64 letras, números ou hífens, guardado
   junto da alteração na fila. Se o servidor já gravou aquele `id_local`,
   devolve o registro existente com **`200`** em vez de `201`, sem duplicar.
-  Isso vale mesmo que o relatório tenha sido enviado nesse meio-tempo.
+  Isso vale mesmo que o relatório tenha sido enviado nesse meio-tempo. Exceção:
+  tablet sem a permissão `ver_historico`, com o relatório já fora de em
+  andamento, recebe só `{ id, status }` (`id` do registro, `status` do
+  relatório), o que basta para a fila saber que subiu.
   **O app do tablet deve mandar sempre.**
 - **`PATCH`** é seguro de repetir: vale a última gravação.
 - **`DELETE`** repetido dá `404` (ou `409 nao_editavel`, se o relatório já
@@ -96,7 +114,8 @@ em JSON salvo indicação.
 | Rota | Papel | Corpo | Resposta |
 |---|---|---|---|
 | `POST /api/escritorio/login` | público | `{ email, senha, manter? }` (`manter: true`: 30 dias) | `200 { papel: "escritorio", nome, admin }` + cookie · `401` · `429` |
-| `POST /api/escritorio/logout` | E | — | `{ ok: true }` e apaga o cookie |
+| `POST /api/escritorio/logout` | E | — | `{ ok: true }`; apaga o cookie (os dois nomes) e manda `Clear-Site-Data: "cache"` |
+| `POST /api/escritorio/sair-de-todos` | E | — | `{ ok: true }`; apaga todas as sessões de escritório da pessoa, inclusive a atual (as dos tablets e as de outras pessoas ficam), apaga o cookie (os dois nomes) e manda `Clear-Site-Data: "cache"` |
 | `POST /api/tablets/ativar` | público | `{ codigo }` (6 dígitos) | `201 { papel: "tablet", nome }` + cookie · `400` · `429` |
 | `GET /api/sessao` | E, T | — | escritório: `{ papel: "escritorio", nome, admin }` (`admin`: `true` ou `false`); tablet: `{ papel: "tablet", nome, permissoes }` (`permissoes`: `{ cadastrar_clientes, cadastrar_equipamentos, ver_historico }`, todos `true` ou `false`) |
 | `POST /api/escritorio/esqueci` | público | `{ email }` | sempre `200 { ok: true }`, com ou sem cadastro · `400` (sem `email`) · `429` |
@@ -143,8 +162,16 @@ em JSON salvo indicação.
 | `PATCH /api/tablets/:id` | `{ cadastrar_clientes?, cadastrar_equipamentos?, ver_historico? }` (só booleanos, parcial) | `{ id, nome, permissoes }` · `400` (corpo vazio, chave desconhecida ou valor que não é booleano) · `404` · `409 tablet_revogado` |
 | `POST /api/tablets/:id/revogar` | — | `{ ok: true }` |
 | `GET /api/usuarios` | — | `[{ id, nome, email, ativo, papel }]` (`papel`: `admin` ou `equipe`) |
-| `POST /api/usuarios` | `{ nome, email, senha }` (senha ≥ 10) | `201` usuário (nasce `equipe`) · `409 email_em_uso` |
-| `PATCH /api/usuarios/:id` | `{ nome?, senha?, ativo?, papel? }` (`papel`: `admin` ou `equipe`) | usuário · `409 proprio_usuario` (desativar a si mesmo ou tirar o próprio admin) · `409 ultimo_admin`. Trocar senha ou desativar derruba as outras sessões dele |
+| `POST /api/usuarios` | `{ nome, email, senha }` (senha: regra abaixo) | `201` usuário (nasce `equipe`) · `400 campos.senha` · `409 email_em_uso` |
+| `PATCH /api/usuarios/:id` | `{ nome?, senha?, ativo?, papel? }` (`papel`: `admin` ou `equipe`) | usuário · `400 campos.senha` · `409 proprio_usuario` (desativar a si mesmo ou tirar o próprio admin) · `409 ultimo_admin`. Trocar senha ou desativar derruba as outras sessões dele |
+
+**Senha** (criação e troca): de 10 a 200 caracteres (senão, `campos.senha`:
+"mínimo de 10 caracteres") e difícil de adivinhar. Em minúsculas e sem
+espaços, ela não pode conter `atraseven`, a parte do e-mail antes do `@` (do
+dono da senha, quando ela tem 4 letras ou mais), `123456`, `senha`,
+`password`, `qwerty` ou `abcdef`, nem ser um caractere só repetido. Nesse
+caso, `campos.senha` é "fácil de adivinhar: evite o nome da empresa, o seu
+e-mail e sequências como 123456". A regra fica em `servidor/senha-regras.js`.
 
 ### Permissões do tablet
 
@@ -156,7 +183,7 @@ ativar o tablet de novo. Sessão do escritório não é afetada.
 |---|---|
 | `cadastrar_clientes` | `POST /api/clientes` |
 | `cadastrar_equipamentos` | `POST /api/equipamentos` |
-| `ver_historico` | `GET /api/equipamentos/:id/historico` e `GET /api/relatorios/:id` de relatório que não está em andamento |
+| `ver_historico` | `GET /api/equipamentos/:id/historico`, e `GET /api/relatorios/:id` e `GET /api/fotos/:id` de relatório que não está em andamento |
 
 - Sem a permissão, o tablet recebe `403` com `codigo: "sem_permissao"` e a
   mensagem em português, por exemplo "Este tablet não pode cadastrar clientes.
@@ -164,6 +191,9 @@ ativar o tablet de novo. Sessão do escritório não é afetada.
 - `GET /api/relatorios` para tablet sem `ver_historico` devolve só relatórios
   em andamento (o filtro entra junto dos que vierem na query; `?status=enviado`
   dá lista vazia).
+- No reenvio da fila (`POST` de relatório, peça, hora ou foto com um `id_local`
+  já gravado), o tablet sem `ver_historico` recebe só `{ id, status }` quando
+  o relatório já não está em andamento.
 - `PATCH` de cliente e de equipamento é só do escritório; o tablet recebe `403`.
 
 ### Cadastros
@@ -255,7 +285,7 @@ alteração marca o relatório com o técnico e a hora (`atualizado_por`/`atuali
 | Rota | Papel | Corpo | Resposta |
 |---|---|---|---|
 | `POST /api/relatorios/:id/fotos` | T | `multipart/form-data`: `arquivo`, `etapa`, `legenda?`, `id_local?` | `201` foto (`200` no reenvio) · `409 limite_fotos` · `413` · `415` |
-| `GET /api/fotos/:id` | E, T | — | a imagem (`Cache-Control: private, max-age=86400`) |
+| `GET /api/fotos/:id` | E, T (permissão `ver_historico` se o relatório não está em andamento) | — | a imagem, com `ETag`; `304` sem corpo se o `If-None-Match` bater. Escritório: `Cache-Control: private, no-cache` (o navegador guarda, mas confere a cada uso; depois de sair, recebe `401`). Tablet: `private, max-age=86400` (aparelho da empresa, às vezes sem rede) |
 | `PATCH /api/fotos/:id` | T | `{ etapa?, legenda? }` | foto |
 | `DELETE /api/fotos/:id` | T | — | `{ ok: true }` |
 

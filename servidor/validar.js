@@ -3,6 +3,7 @@
  * Todo erro vira 400 com { campos: { <campo>: <motivo> } }.
  */
 import { ErroHttp } from "./http.js";
+import { problemaDaSenha } from "./senha-regras.js";
 
 export function erroCampo(campo, motivo) {
   return new ErroHttp(400, "Dados inválidos.", { campos: { [campo]: motivo } });
@@ -60,10 +61,14 @@ export function opcao(dados, campo, opcoes, { obrigatorio = false } = {}) {
 }
 
 /** Senha nova do escritório (admin trocando, ou a pessoa pelo link): de 10 a 200 caracteres. */
-export function senhaValida(dados) {
-  const s = dados.senha;
-  if (typeof s !== "string" || s.length < 10 || s.length > 200) throw erroCampo("senha", "mínimo de 10 caracteres");
-  return s;
+/**
+ * Senha de 10 a 200 caracteres e difícil de adivinhar (regra em senha-regras.js).
+ * email: o do dono da senha, quando se sabe (convite, esqueci, troca pelo admin).
+ */
+export function senhaValida(dados, email = "") {
+  const problema = problemaDaSenha(dados.senha, email);
+  if (problema) throw erroCampo("senha", problema);
+  return dados.senha;
 }
 
 export function booleano(dados, campo) {

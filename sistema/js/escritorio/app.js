@@ -1,6 +1,7 @@
 /**
  * escritorio/app.js | O app do escritório (PC): menu lateral com a contagem
  * de relatórios enviados ainda não vistos, e a tela de cada rota. O menu mostra só as seções do papel da sessão (a equipe vê Relatórios e Clientes); seção de admin aberta pelo endereço mostra "Sem permissão".
+ * No rodapé do menu, "Sair" e "Sair de todos os computadores" (aoSair recebe o aviso da tela de entrada).
  */
 import { html, useState, useEffect, useRef } from "../preact.js";
 import { api, eventos, avisar } from "../servicos.js";
@@ -102,6 +103,19 @@ export function AppEscritorio({ sessao, aoSair }) {
     aoSair();
   }
 
+  async function sairDeTodos() {
+    if (!confirm("Isso desconecta você em todos os computadores, inclusive neste. Continuar?")) return;
+    try {
+      await api.post("/api/escritorio/sair-de-todos");
+    } catch (e) {
+      // Sessão que já tinha caído: o app já voltou para a entrada, e as dos
+      // outros computadores continuam valendo (não diz que saiu de todos).
+      if (e.codigo === "sem_sessao") return;
+      return avisar(`Não foi possível sair agora: ${e.message}`, "erro");
+    }
+    aoSair("Você saiu de todos os computadores.");
+  }
+
   const secao = SECAO[rota.nome] ?? rota.nome;
   return html`<div class="e-app">
     <nav class="e-menu nao-imprimir" aria-label="Menu do escritório">
@@ -115,6 +129,7 @@ export function AppEscritorio({ sessao, aoSair }) {
         <span>${sessao.nome}</span>
         <${BotaoTema} />
         <button type="button" class="botao-link" onClick=${sair}>Sair</button>
+        <button type="button" class="botao-link e-sair-todos" onClick=${sairDeTodos}>Sair de todos os computadores</button>
       </div>
     </nav>
     <main class="e-conteudo">${tela(rota, sessao.admin)}</main>

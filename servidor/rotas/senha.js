@@ -92,7 +92,7 @@ export function registrar(add) {
     // O link primeiro: com link que não vale, corrigir a senha não adianta.
     const link = await buscarTokenSenha(env, dados.token);
     if (!link) throw linkInvalido();
-    const { hash, salt } = await hashSenha(senhaValida(dados));
+    const { hash, salt } = await hashSenha(senhaValida(dados, link.email));
 
     const [troca] = await trocarSenha(env, link, hash, salt, agoraIso());
     if (troca.meta.changes === 0) throw linkInvalido(); // usado ou vencido depois da consulta

@@ -9,13 +9,14 @@ import { hashSenha } from "../servidor/cripto.js";
 export const BASE = "https://teste.local";
 
 /**
- * ambiente: outro env no lugar do dos testes (ex.: sem a chave do Resend,
- * Object.create(env, { RESEND_API_KEY: { value: undefined } })). O que a rota
- * deixa para depois da resposta (waitUntil) termina antes de voltar daqui.
+ * base: o endereço do pedido (padrão: BASE). ambiente: outro env no lugar do
+ * dos testes (ex.: sem a chave do Resend, Object.create(env, { RESEND_API_KEY:
+ * { value: undefined } }), ou com HOSTS_DA_API preenchido). O que a rota deixa
+ * para depois da resposta (waitUntil) termina antes de voltar daqui.
  */
-export async function chamar(metodo, caminho, { corpo, cookie, tecnico, cabecalhos = {}, form, ambiente = env } = {}) {
+export async function chamar(metodo, caminho, { corpo, cookie, tecnico, cabecalhos = {}, form, base = BASE, ambiente = env } = {}) {
   const h = new Headers(cabecalhos);
-  if (metodo !== "GET" && !h.has("Origin")) h.set("Origin", BASE);
+  if (metodo !== "GET" && !h.has("Origin")) h.set("Origin", base);
   if (cookie) h.set("Cookie", cookie);
   if (tecnico) h.set("X-Tecnico", String(tecnico));
   let body;
@@ -26,7 +27,7 @@ export async function chamar(metodo, caminho, { corpo, cookie, tecnico, cabecalh
     body = typeof corpo === "string" ? corpo : JSON.stringify(corpo);
   }
   const execucao = createExecutionContext();
-  const res = await handle(new Request(BASE + caminho, { method: metodo, headers: h, body }), ambiente, execucao);
+  const res = await handle(new Request(base + caminho, { method: metodo, headers: h, body }), ambiente, execucao);
   await waitOnExecutionContext(execucao);
   const tipo = res.headers.get("Content-Type") || "";
   const dados = tipo.includes("application/json") ? await res.json() : null;

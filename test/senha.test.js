@@ -299,7 +299,7 @@ describe("criar a senha pelo link", () => {
   });
 
   it("link inválido: 404 link_invalido, sem cookie", async () => {
-    const r = await definir({ token: "f".repeat(64), senha: "senha-nova-456" });
+    const r = await definir({ token: "f".repeat(64), senha: "palavra-nova-456" });
     expect(r).toMatchObject({ status: 404, dados: LINK_INVALIDO });
     expect(r.res.headers.get("Set-Cookie")).toBeNull();
   });
@@ -310,10 +310,10 @@ describe("criar a senha pelo link", () => {
     const outra = await entrarEscritorio({ nome: "Bia", email: "bia@atraseven.com.br", papel: "equipe" });
     const token = await criarTokenSenha(env, u.id, "redefinicao");
 
-    const r = await definir({ token, senha: "senha-nova-456" });
+    const r = await definir({ token, senha: "palavra-nova-456" });
     expect(r.status).toBe(200);
     expect(r.dados).toEqual({ papel: "escritorio", nome: "Ana Escritório", admin: true });
-    expect(r.res.headers.get("Set-Cookie")).toMatch(/^atra_sessao=[0-9a-f]{64}; Path=\/; HttpOnly; Secure; SameSite=Strict; Max-Age=28800$/);
+    expect(r.res.headers.get("Set-Cookie")).toMatch(/^__Host-atra_sessao=[0-9a-f]{64}; Path=\/; HttpOnly; Secure; SameSite=Strict; Max-Age=28800$/);
     const nova = cookieDe(r.res);
     expect((await chamar("GET", "/api/sessao", { cookie: nova })).dados).toEqual({ papel: "escritorio", nome: "Ana Escritório", admin: true });
 
@@ -322,19 +322,19 @@ describe("criar a senha pelo link", () => {
     expect((await chamar("GET", "/api/sessao", { cookie: sessao30Dias })).status).toBe(401);
     expect((await chamar("GET", "/api/sessao", { cookie: outra.cookie })).status).toBe(200);
 
-    expect((await login(u.email, "senha-nova-456")).status).toBe(200);
+    expect((await login(u.email, "palavra-nova-456")).status).toBe(200);
     expect(await login(u.email, u.senha)).toMatchObject({ status: 401, dados: { erro: "E-mail ou senha inválidos." } });
 
     expect(await consultar(token)).toMatchObject({ status: 404, dados: LINK_INVALIDO });
-    expect(await definir({ token, senha: "outra-senha-789" })).toMatchObject({ status: 404, dados: LINK_INVALIDO });
-    expect((await login(u.email, "senha-nova-456")).status).toBe(200);
+    expect(await definir({ token, senha: "outra-chave-789" })).toMatchObject({ status: 404, dados: LINK_INVALIDO });
+    expect((await login(u.email, "palavra-nova-456")).status).toBe(200);
   });
 
   it("com manter: true, o cookie e a sessão valem 30 dias; só um true de verdade liga", async () => {
     const u = await criarUsuario();
-    const manter = await definir({ token: await criarTokenSenha(env, u.id, "redefinicao"), senha: "senha-nova-456", manter: true });
+    const manter = await definir({ token: await criarTokenSenha(env, u.id, "redefinicao"), senha: "palavra-nova-456", manter: true });
     expect(manter.res.headers.get("Set-Cookie")).toMatch(/; Max-Age=2592000$/);
-    const curto = await definir({ token: await criarTokenSenha(env, u.id, "redefinicao"), senha: "senha-nova-789", manter: "sim" });
+    const curto = await definir({ token: await criarTokenSenha(env, u.id, "redefinicao"), senha: "palavra-nova-789", manter: "sim" });
     expect(curto.res.headers.get("Set-Cookie")).toMatch(/; Max-Age=28800$/);
     // A primeira sessão caiu quando a senha foi criada de novo; sobra a segunda.
     const { results } = await env.DB.prepare("SELECT lembrar FROM sessoes").all();
@@ -347,7 +347,7 @@ describe("criar a senha pelo link", () => {
     const senhaNova = await criarTokenSenha(env, u.id, "redefinicao");
     const bia = await criarUsuario({ nome: "Bia", email: "bia@atraseven.com.br" });
     const daBia = await criarTokenSenha(env, bia.id, "redefinicao");
-    expect((await definir({ token: senhaNova, senha: "senha-nova-456" })).status).toBe(200);
+    expect((await definir({ token: senhaNova, senha: "palavra-nova-456" })).status).toBe(200);
     expect(await consultar(convite)).toMatchObject({ status: 404, dados: LINK_INVALIDO });
     expect((await consultar(daBia)).status).toBe(200);
   });
@@ -356,18 +356,18 @@ describe("criar a senha pelo link", () => {
     const bia = await criarConvidado();
     const token = await criarTokenSenha(env, bia.id, "convite");
     expect((await consultar(token)).dados).toEqual({ nome: "Bia Convidada", finalidade: "convite" });
-    const r = await definir({ token, senha: "senha-da-bia-1" });
+    const r = await definir({ token, senha: "chave-da-bia-1" });
     expect(r.status).toBe(200);
     expect(r.dados).toEqual({ papel: "escritorio", nome: "Bia Convidada", admin: false });
-    expect((await login(bia.email, "senha-da-bia-1")).status).toBe(200);
+    expect((await login(bia.email, "chave-da-bia-1")).status).toBe(200);
   });
 
   it("dois pedidos com o mesmo link ao mesmo tempo: só um troca a senha", async () => {
     const u = await criarUsuario();
     const token = await criarTokenSenha(env, u.id, "redefinicao");
-    const [a, b] = await Promise.all([definir({ token, senha: "senha-da-aba-1" }), definir({ token, senha: "senha-da-aba-2" })]);
+    const [a, b] = await Promise.all([definir({ token, senha: "chave-da-aba-1" }), definir({ token, senha: "chave-da-aba-2" })]);
     expect([a.status, b.status].sort()).toEqual([200, 404]);
-    const [valeu, perdeu] = a.status === 200 ? ["senha-da-aba-1", "senha-da-aba-2"] : ["senha-da-aba-2", "senha-da-aba-1"];
+    const [valeu, perdeu] = a.status === 200 ? ["chave-da-aba-1", "chave-da-aba-2"] : ["chave-da-aba-2", "chave-da-aba-1"];
     expect((await env.DB.prepare("SELECT COUNT(*) AS n FROM sessoes").first()).n).toBe(1);
     expect((await login(u.email, valeu)).status).toBe(200);
     expect((await login(u.email, perdeu)).status).toBe(401);
@@ -387,7 +387,7 @@ describe("criar a senha pelo link", () => {
     const pedido = new Request(`${BASE}/api/escritorio/senha`, {
       method: "POST",
       headers: { Origin: BASE, "Content-Type": "application/json" },
-      body: JSON.stringify({ token, senha: "senha-nova-456" }),
+      body: JSON.stringify({ token, senha: "palavra-nova-456" }),
     });
     const res = await handle(pedido, Object.create(env, { DB: { value: bancoComCorrida } }));
     expect(res.status).toBe(404);
@@ -395,7 +395,7 @@ describe("criar a senha pelo link", () => {
     expect(res.headers.get("Set-Cookie")).toBeNull();
     expect((await chamar("GET", "/api/sessao", { cookie: u.cookie })).status).toBe(200);
     expect((await login(u.email, u.senha)).status).toBe(200);
-    expect((await login(u.email, "senha-nova-456")).status).toBe(401);
+    expect((await login(u.email, "palavra-nova-456")).status).toBe(401);
   });
 
   it("limite de 10 por hora por IP; o link continua valendo de outro IP", async () => {
@@ -403,16 +403,16 @@ describe("criar a senha pelo link", () => {
     const token = await criarTokenSenha(env, u.id, "redefinicao");
     const ip = "200.7.7.7";
     for (let i = 0; i < 10; i++) expect((await definir({ token, senha: "curta" }, ip)).status).toBe(400);
-    const r = await definir({ token, senha: "senha-nova-456" }, ip);
+    const r = await definir({ token, senha: "palavra-nova-456" }, ip);
     expect(r).toMatchObject({ status: 429, dados: { erro: "Muitas tentativas. Tente de novo em 1 hora.", codigo: "muitas_tentativas" } });
-    expect((await definir({ token, senha: "senha-nova-456" }, "200.8.8.8")).status).toBe(200);
+    expect((await definir({ token, senha: "palavra-nova-456" }, "200.8.8.8")).status).toBe(200);
   });
 });
 
 describe("login de quem ainda não criou a senha", () => {
   it("convite não aceito (senha vazia): 401 igual a senha errada", async () => {
     const bia = await criarConvidado();
-    const r = await login(bia.email, "qualquer-senha-1");
+    const r = await login(bia.email, "qualquer-chave-1");
     expect(r.status).toBe(401);
     expect(r.dados).toEqual({ erro: "E-mail ou senha inválidos." });
   });

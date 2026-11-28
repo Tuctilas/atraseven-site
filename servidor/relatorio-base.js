@@ -4,6 +4,7 @@
  * montar o relatório completo.
  */
 import { ErroHttp, agoraIso } from "./http.js";
+import { temPermissao } from "./permissoes-tablet.js";
 
 export const CONSULTA_ITENS = `SELECT x.id, x.secao, x.ordem, x.rotulo, x.formato, x.unidade, x.referencia,
     x.valor_estado, x.valor_numero, x.valor_texto, x.observacao, x.atualizado_em, t.nome AS atualizado_por_nome
@@ -44,6 +45,19 @@ export async function relatorioEditavel(env, id) {
     throw new ErroHttp(409, mensagem, { codigo: "nao_editavel", status_atual: r.status });
   }
   return r;
+}
+
+/**
+ * Reenvio da fila do tablet, quando o registro já existe: o tablet sem "ver
+ * histórico" não recebe de volta o conteúdo de um relatório que já saiu de em
+ * andamento. Nesse caso devolve só { id, status } (basta para a fila saber que
+ * subiu); nos outros, null (a rota devolve o registro completo).
+ */
+export async function reenvioSemHistorico(env, sessao, relatorioId, registroId) {
+  if (temPermissao(sessao, "ver_historico")) return null;
+  const r = await env.DB.prepare("SELECT status FROM relatorios WHERE id = ?").bind(relatorioId).first();
+  if (!r || r.status === "em_andamento") return null;
+  return { id: registroId, status: r.status };
 }
 
 /** Marca quem mexeu por último no relatório (aparece nos cartões do tablet). */

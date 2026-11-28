@@ -5,9 +5,15 @@ node_modules/
 .env
 .env.local
 .env.production
-# Variáveis e segredos do desenvolvimento local do Pages (ex.: RESEND_API_KEY)
-.dev.vars
-.dev.vars.*
+.env*
+
+# Variáveis e segredos do desenvolvimento local do Pages (.dev.vars e variações,
+# ex.: RESEND_API_KEY)
+.dev.vars*
+
+# Cópias do banco (npx wrangler d1 export ... --output=backups/...): têm dados
+# pessoais e hashes de senha. O repositório é público: nunca comitar.
+backups/
 
 # Fotos enviadas localmente pela área ADM (em produção ficam no Supabase)
 uploads/

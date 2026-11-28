@@ -5,7 +5,7 @@
  */
 import { criarRoteador } from "./roteador.js";
 import { ErroHttp, respostaErro } from "./http.js";
-import { carregarSessao, cookieSessao } from "./sessao.js";
+import { carregarSessao, cookieSessao, COOKIE_ANTIGO_APAGAR } from "./sessao.js";
 import { registradores } from "./rotas/index.js";
 import { tecnicoAtual } from "./tecnico.js";
 
@@ -13,6 +13,19 @@ const roteador = criarRoteador();
 for (const registrar of registradores) registrar(roteador.add);
 
 const ESCRITA = new Set(["POST", "PUT", "PATCH", "DELETE"]);
+const HOSTS_LOCAIS = new Set(["localhost", "127.0.0.1"]);
+
+/**
+ * Cada deploy do Pages fica no ar para sempre em <hash>.atraseven-site.pages.dev.
+ * Com HOSTS_DA_API (lista separada por vírgula, só na produção), a API só atende
+ * nesses endereços: um deploy antigo, com uma regra que depois foi corrigida,
+ * não lê nem grava nada no banco. Sem a variável (preview e testes), atende em
+ * qualquer endereço. O computador local sempre passa.
+ */
+function enderecoPermitido(env, hostname) {
+  const hosts = String(env.HOSTS_DA_API || "").split(",").map((h) => h.trim().toLowerCase()).filter(Boolean);
+  return hosts.length === 0 || HOSTS_LOCAIS.has(hostname) || hosts.includes(hostname);
+}
 
 /**
  * Para o que não deve atrasar a resposta (o e-mail do "Esqueci minha
@@ -48,6 +61,9 @@ export async function handle(request, env, execucao = null) {
 async function processar(request, env, execucao) {
   const url = new URL(request.url);
 
+  // Antes de tudo (e de qualquer acesso ao banco): endereço fora da lista é 404.
+  if (!enderecoPermitido(env, url.hostname)) throw new ErroHttp(404, "Não encontrado.");
+
   // Front e API têm a mesma origem. Escrita vinda de outra origem é
   // recusada (CSRF), somada ao SameSite=Strict do cookie.
   if (ESCRITA.has(request.method) && request.headers.get("Origin") !== url.origin) {
@@ -76,7 +92,9 @@ async function processar(request, env, execucao) {
   // Sessão deslizante: o cookie é reemitido a cada resposta autenticada.
   if (!ctx.sessao || resposta.headers.has("Set-Cookie")) return resposta;
   const cabecalhos = new Headers(resposta.headers);
-  // Com "manter conectado", o cookie renovado também vale 30 dias.
+  // Com "manter conectado", o cookie renovado também vale 30 dias. Sai sempre
+  // com o nome novo (__Host-), e o nome antigo é apagado.
   cabecalhos.append("Set-Cookie", cookieSessao(ctx.sessao.token, ctx.sessao.tipo, ctx.sessao.lembrar));
+  cabecalhos.append("Set-Cookie", COOKIE_ANTIGO_APAGAR);
   return new Response(resposta.body, { status: resposta.status, headers: cabecalhos });
 }

@@ -1,7 +1,7 @@
 /**
  * telas/ativar.js | Primeira vez do tablet: o escritório gera um código de
  * 6 dígitos e o técnico digita aqui. O servidor devolve a credencial
- * (cookie de 365 dias).
+ * (cookie que vence depois de 90 dias sem uso).
  */
 import { html, useState } from "../preact.js";
 import { api } from "../servicos.js";

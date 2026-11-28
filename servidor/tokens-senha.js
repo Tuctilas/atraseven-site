@@ -65,7 +65,7 @@ export function linkDeSenha(env, origem, token) {
 export async function buscarTokenSenha(env, token) {
   if (typeof token !== "string" || !/^[0-9a-f]{64}$/.test(token)) return null;
   return env.DB.prepare(
-    `SELECT t.id, t.usuario_id, t.finalidade, u.nome, u.papel
+    `SELECT t.id, t.usuario_id, t.finalidade, u.nome, u.papel, u.email
        FROM tokens_senha t JOIN usuarios_escritorio u ON u.id = t.usuario_id
       WHERE t.token_hash = ? AND t.usado_em IS NULL AND t.expira_em > ? AND u.ativo = 1`
   ).bind(await sha256Hex(token), agoraIso()).first();

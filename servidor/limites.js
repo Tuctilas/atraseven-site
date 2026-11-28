@@ -1,16 +1,24 @@
 /**
  * limites.js | Contagem de tentativas por chave (ex.: "login-ip:1.2.3.4")
  * numa janela de tempo, guardada no D1 — vale para todas as instâncias.
+ * Também apaga o que já venceu (tentativas, sessões e códigos de ativação).
  */
 import { agoraIso } from "./http.js";
+
+const UM_DIA = 24 * 60 * 60 * 1000;
 
 /**
  * Conta a tentativa ANTES de verificar e devolve a contagem nova. Como o
  * incremento é atômico no banco, N tentativas simultâneas recebem N
  * contagens distintas e só as que passam do máximo são barradas.
+ * Chave já bloqueada (contagem no máximo, dentro da janela) não grava mais:
+ * devolve um número acima do máximo. Assim, uma inundação não enche a
+ * tabela nem gasta a cota de gravações do banco.
  */
-export async function registrarTentativa(env, chave, janelaMs) {
+export async function registrarTentativa(env, chave, janelaMs, maximo) {
   const limite = new Date(Date.now() - janelaMs).toISOString();
+  const atual = await env.DB.prepare("SELECT contagem FROM tentativas WHERE chave = ? AND janela_inicio > ?").bind(chave, limite).first();
+  if (atual && atual.contagem >= maximo) return atual.contagem + 1;
   // No SQLite, todas as expressões do SET leem os valores ANTIGOS da linha.
   const linha = await env.DB.prepare(
     `INSERT INTO tentativas (chave, janela_inicio, contagem) VALUES (?1, ?2, 1)
@@ -29,4 +37,19 @@ export async function desfazerTentativa(env, chave) {
 
 export async function limparTentativas(env, chave) {
   await env.DB.prepare("DELETE FROM tentativas WHERE chave = ?").bind(chave).run();
+}
+
+/**
+ * Apaga tentativas de mais de 1 dia (guardam IP e e-mail digitado), sessões
+ * vencidas e códigos de ativação vencidos. Roda no login e na ativação de
+ * tablet, depois do limite de tentativas: quem já está bloqueado não dispara
+ * a limpeza a cada pedido.
+ */
+export async function limparVencidos(env) {
+  const agora = agoraIso();
+  await env.DB.batch([
+    env.DB.prepare("DELETE FROM tentativas WHERE janela_inicio < ?").bind(new Date(Date.now() - UM_DIA).toISOString()),
+    env.DB.prepare("DELETE FROM sessoes WHERE expira_em < ?").bind(agora),
+    env.DB.prepare("DELETE FROM codigos_ativacao WHERE expira_em < ?").bind(agora),
+  ]);
 }
