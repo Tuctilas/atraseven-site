@@ -113,9 +113,11 @@ Deve responder `HTTP/2 200` e `Server: cloudflare`. Se vier
 
 ## Backend (API) e armazenamento
 
-A API (`js/api-example.js`, Express) roda no **Render** e cuida do
-formulário de contato e da área administrativa (`adm.html`): login, upload
-de fotos e edição do conteúdo.
+A API (`js/api-example.js`, Express) roda no **Render** e hoje cuida só do
+**formulário de contato** (sai do Render na Fase 2 do
+`docs/superpowers/specs/2026-11-28-site-dentro-do-sistema-design.md`). A
+edição do site (contato e fotos) é a tela **Site** do sistema
+(`/sistema/#/site`); o antigo `adm.html` redireciona para lá.
 
 > **O envio de e-mail NÃO usa SMTP em produção.** A saída SMTP é bloqueada
 > na rede do Render: a conexão com `mail.atraseven.com.br:587` fica
@@ -125,6 +127,11 @@ de fotos e edição do conteúdo.
 
 O conteúdo e as imagens ficam no **Cloudflare R2** (`js/store.js`, via API
 S3-compatível). Variáveis de ambiente necessárias no Render:
+
+> Desde a Fase 1 do site no sistema, o site lê o conteúdo de
+> `/api/site/conteudo` (D1 do sistema, com histórico) e as fotos de `/fotos/`
+> (bucket `atrasevenfotos`, binding `SITE`). O `content.json` do bucket só
+> serviu para a importação inicial; o Render não lê mais as fotos para o site.
 
 | Variável | Descrição |
 |---|---|
@@ -261,7 +268,7 @@ npm run sistema:dev           # site + API em http://localhost:8788
 
 > No PowerShell 5.1, o `>` grava o arquivo em UTF-16 e o `wrangler d1 execute --file` pode não conseguir ler. Gere o `.sql` do primeiro usuário pelo Git Bash, ou use `| Out-File -Encoding utf8 usuario.sql`.
 
-> **Banco e fotos na Cloudflare.** Produção (`main`): D1 `atraseven-sistema` e bucket R2 privado `atraseven-sistema`. Previews (os outros branches): D1 `atraseven-sistema-preview` e bucket `atraseven-sistema-preview`, declarados em `[env.preview]` no `wrangler.toml`, para testar sem gravar na produção. Migração nova: `npx wrangler d1 migrations apply atraseven-sistema --remote` e `npx wrangler d1 migrations apply atraseven-sistema-preview --remote --env preview`. Para voltar o banco a um ponto no tempo, use o Time Travel do D1 (`npx wrangler d1 time-travel info atraseven-sistema`).
+> **Banco e fotos na Cloudflare.** Produção (`main`): D1 `atraseven-sistema` e bucket R2 privado `atraseven-sistema`. Previews (os outros branches): D1 `atraseven-sistema-preview` e bucket `atraseven-sistema-preview`, declarados em `[env.preview]` no `wrangler.toml`, para testar sem gravar na produção. Migração nova: `npx wrangler d1 migrations apply atraseven-sistema --remote` e `npx wrangler d1 migrations apply atraseven-sistema-preview --remote --env preview`. Para voltar o banco a um ponto no tempo, use o Time Travel do D1 (`npx wrangler d1 time-travel info atraseven-sistema`). O site usa o bucket público `atrasevenfotos` (binding `SITE`; nos previews, `atraseven-site-preview`).
 
 Decisões que não devem ser desfeitas:
 
@@ -288,6 +295,10 @@ Decisões que não devem ser desfeitas:
 | `sistema/js/escritorio/relatorio.js` | "Imprimir" carrega todas as fotos antes de chamar `print()` | As fotos carregam só quando aparecem na tela; sem isso, saem em branco no PDF |
 | `sistema/js/escritorio/app.js` | O menu reconta os não vistos a cada troca de tela e ao abrir um relatório | Abrir o relatório é o que o marca como visto; contar só de minuto em minuto deixava o número errado |
 | `playwright.config.mjs` | E2E no Edge do PC (`channel: "msedge"`), com banco próprio em `.wrangler/e2e` | Nada de navegador baixado, e os testes nunca mexem no banco de desenvolvimento |
+| `servidor/rotas/usuarios.js` | A regra do último admin ativo fica dentro dos comandos (`UPDATE` e `DELETE` das sessões, no mesmo lote) | Dois admins que se rebaixam ao mesmo tempo não deixam o sistema sem admin, e trocar a senha sempre derruba as sessões antigas (os dois comandos valem juntos) |
+| `servidor/site-versoes.js` | A importação só grava o padrão se o `content.json` não existir; erro ao ler o bucket, ou fotos no arquivo que não batem com `SITE_R2DEV_ANTIGO`, não grava nada | Gravar o padrão num erro passageiro faria o site perder as fotos (a tabela deixaria de estar vazia, e a primeira publicação apagaria as fotos sem uso) |
+| `servidor/site-fotos.js` | A limpeza só apaga foto que nenhuma versão guardada usa e que foi enviada há mais de 24 h; sem versões, não apaga nada | Restaurar nunca aponta para foto apagada, e foto enviada e ainda não publicada não some |
+| `functions/fotos/[arquivo].js` | Fotos do site servidas fora da `/api` | A API responde com `noindex` e `no-store`; foto pública precisa de cache longo |
 
 ### App do tablet (`/sistema`)
 
@@ -304,7 +315,7 @@ Abra `http://localhost:8788/sistema/` e ative com o código **123456**. Os dados
 - Se o D1 local foi criado antes da coluna `id_local` (commit `8a47307`), apague `.wrangler/state/v3/d1` e `.wrangler/state/v3/r2` e rode `npm run sistema:migrar-local` de novo.
 - O app roda sem build: os arquivos de `sistema/` vão como estão. Depois de mudar algo em `sistema/`, `node build.mjs` (ou `npm run sistema:dev`) atualiza `public/sistema/`, que é comitada.
 - Para atualizar o Preact ou o htm: mude a versão no `package.json`, rode `npm install` e `npm run sistema:vendor`.
-- Os ícones saem de `npm run sistema:icones`.
+- A logo do site, o favicon, os ícones do app e a prévia ao compartilhar saem de `npm run sistema:icones` (usa o Edge do PC pelo Playwright).
 - O painel de navegador embutido do Claude não registra service worker. Para conferir o PWA, use o Chrome ou o Edge.
 
 ### App do escritório e testes E2E
@@ -313,3 +324,10 @@ Abra `http://localhost:8788/sistema/` e ative com o código **123456**. Os dados
 - O menu mostra quantos relatórios enviados ainda não foram abertos. Os filtros da lista ficam no endereço: dá para recarregar e guardar nos favoritos.
 - "Imprimir / Salvar PDF", no relatório, usa a impressão do navegador com uma folha própria (marca no topo, sem menu, fotos em grade).
 - `npm run e2e` roda o caminho completo no Edge do PC (Playwright, sem baixar navegador): o escritório autoriza um tablet, dois tablets preenchem e enviam o mesmo relatório, e o escritório recebe e reabre. Ele sobe um servidor próprio na porta 8799, com banco em `.wrangler/e2e`, recriado a cada execução.
+- No login, "Manter conectado neste computador" deixa a sessão valer 30 dias sem uso naquele computador (sem marcar, 8 h). "Sair" encerra na hora.
+
+### Papéis e tela Site
+
+- **Papéis:** `admin` vê e muda tudo (técnicos, tipos, tablets, usuários e o site); `equipe` vê só Relatórios e Clientes. O primeiro usuário (`scripts/criar-usuario.mjs`) nasce admin; os criados pela tela nascem equipe, e o admin muda o papel em Usuários. Sempre sobra pelo menos um admin ativo.
+- **Tela Site** (`/sistema/#/site`, só admin): contato e fotos do site, publicados pela barra "Publicar no site". O Histórico guarda as 30 últimas versões e restaura qualquer uma. As fotos ficam no bucket `atrasevenfotos` e saem pelo próprio site em `/fotos/<arquivo>`; as que nenhuma versão usa são apagadas 24 h depois do envio.
+- Localmente, a equipe entra com `equipe@atraseven.local` / `senha-local-123`. O E2E (`npm run e2e`) também cobre a tela Site.
