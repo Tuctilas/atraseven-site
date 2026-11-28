@@ -13,8 +13,14 @@ const PAPEIS = ["admin", "equipe"];
 // Rebaixar ou desativar só passa se sobrar outro admin ativo. A condição vai
 // no próprio UPDATE (e não numa consulta antes): dois admins que se
 // rebaixam ao mesmo tempo não deixam o sistema sem admin.
-const SOBRA_OUTRO_ADMIN =
-  "EXISTS (SELECT 1 FROM usuarios_escritorio o WHERE o.papel = 'admin' AND o.ativo = 1 AND o.id <> usuarios_escritorio.id)";
+/**
+ * Sobra outro admin ativo além de `alvo` (uma coluna ou "?")? Rebaixar ou
+ * desativar só passa com isso. A condição vai dentro dos próprios comandos
+ * (e não numa consulta antes): dois admins que se rebaixam ao mesmo tempo
+ * não deixam o sistema sem admin. `alvo` é sempre texto do código.
+ */
+const sobraOutroAdmin = (alvo) =>
+  `EXISTS (SELECT 1 FROM usuarios_escritorio o WHERE o.papel = 'admin' AND o.ativo = 1 AND o.id <> ${alvo})`;
 
 function senhaValida(dados) {
   const s = dados.senha;
@@ -83,15 +89,26 @@ export function registrar(add) {
       }
     }
 
-    const atualizacao = await stmtAtualizar(env, "usuarios_escritorio", id, exigirAlgo(valores), tiraAdmin ? SOBRA_OUTRO_ADMIN : "").run();
+    const lote = [
+      stmtAtualizar(env, "usuarios_escritorio", id, exigirAlgo(valores), tiraAdmin ? sobraOutroAdmin("usuarios_escritorio.id") : ""),
+    ];
+    if (derrubarOutrasSessoes) {
+      // Mantém só a sessão de quem fez a alteração. Os dois comandos vão no
+      // mesmo lote (ou os dois valem, ou nenhum): trocar a senha sempre
+      // derruba as sessões antigas. Com a regra do último admin, o DELETE
+      // leva a mesma condição: se ela barrou o UPDATE, as sessões ficam (os
+      // outros admins são os mesmos nos dois comandos).
+      const apagar = "DELETE FROM sessoes WHERE tipo = 'escritorio' AND ref_id = ? AND id <> ?";
+      lote.push(
+        tiraAdmin
+          ? env.DB.prepare(`${apagar} AND ${sobraOutroAdmin("?")}`).bind(id, sessao.id, id)
+          : env.DB.prepare(apagar).bind(id, sessao.id)
+      );
+    }
+    const [atualizacao] = await env.DB.batch(lote);
     if (atualizacao.meta.changes === 0) {
       // Com condição, 0 linhas quer dizer que ela barrou: o alvo não foi alterado.
       throw new ErroHttp(409, "Precisa haver pelo menos um admin ativo.", { codigo: "ultimo_admin" });
-    }
-    // Só depois do UPDATE: se a condição barrou, as sessões do alvo ficam como estão.
-    if (derrubarOutrasSessoes) {
-      // Mantém só a sessão de quem fez a alteração.
-      await env.DB.prepare("DELETE FROM sessoes WHERE tipo = 'escritorio' AND ref_id = ? AND id <> ?").bind(id, sessao.id).run();
     }
     return json(comAtivo(await buscar(env, id)));
   });

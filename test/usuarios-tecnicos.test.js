@@ -95,6 +95,20 @@ describe("usuários do escritório", () => {
     const { n } = await env.DB.prepare("SELECT COUNT(*) AS n FROM usuarios_escritorio WHERE papel = 'admin' AND ativo = 1").first();
     expect(n).toBe(1);
   });
+
+  it("dois admins se desativando ao mesmo tempo: sobra um, e ele continua conectado", async () => {
+    const ana = await entrarEscritorio();
+    const bia = await entrarEscritorio({ nome: "Bia", email: "bia@atraseven.com.br" });
+    await Promise.all([
+      chamar("PATCH", `/api/usuarios/${bia.id}`, { corpo: { ativo: false }, cookie: ana.cookie }),
+      chamar("PATCH", `/api/usuarios/${ana.id}`, { corpo: { ativo: false }, cookie: bia.cookie }),
+    ]);
+    const { results } = await env.DB.prepare("SELECT id FROM usuarios_escritorio WHERE papel = 'admin' AND ativo = 1").all();
+    expect(results).toHaveLength(1);
+    // A regra que barrou a desativação também barra a derrubada das sessões.
+    const quemSobrou = results[0].id === ana.id ? ana : bia;
+    expect((await chamar("GET", "/api/sessao", { cookie: quemSobrou.cookie })).status).toBe(200);
+  });
 });
 
 describe("técnicos", () => {
