@@ -463,7 +463,9 @@ Arquivo `sistema/js/app.js` **provisório** (a Task 7 substitui):
  */
 import { html, render } from "./preact.js";
 
-render(html`<main class="tela tela-estreita"><h1 class="titulo-tela">Relatórios</h1><p>App do tablet em construção.</p></main>`, document.getElementById("app"));
+const raiz = document.getElementById("app");
+raiz.textContent = ""; // tira o "Carregando…" do HTML: o Preact não apaga o que não criou
+render(html`<main class="tela tela-estreita"><h1 class="titulo-tela">Relatórios</h1><p>App do tablet em construção.</p></main>`, raiz);
 ```
 
 - [ ] **Step 7: Dados de exemplo para o D1 local**
@@ -2744,7 +2746,9 @@ function App() {
   }
 }
 
-render(html`<${App} /><${Avisos} />`, document.getElementById("app"));
+const raiz = document.getElementById("app");
+raiz.textContent = ""; // tira o "Carregando…" do HTML: o Preact não apaga o que não criou
+render(html`<${App} /><${Avisos} />`, raiz);
 ```
 
 - [ ] **Step 4: Verificação no navegador**
