@@ -152,9 +152,10 @@ async function submitForm() {
    sempre abertas (ver buildServicePanels em content.js), então não há
    mais nada para abrir nem fechar ao clicar. */
 
-/* O acesso à área ADM saiu do gesto de 3 cliques no logo e virou um link
-   discreto "Área administrativa" no rodapé (ver index.html). Um link normal
-   é mais previsível e não depende de o visitante descobrir um gesto secreto. */
+/* O acesso à área restrita saiu do gesto de 3 cliques no logo e virou o
+   ícone de conta no topo e o link "Área restrita" no rodapé (ver index.html),
+   que abrem o login do escritório. Um link normal é mais previsível e não
+   depende de o visitante descobrir um gesto secreto. */
 
 /* ── Cloudflare Web Analytics ──
    Carrega o beacon (medição sem cookies) SÓ quando há token em config.js.
