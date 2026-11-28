@@ -261,20 +261,7 @@ npm run sistema:dev           # site + API em http://localhost:8788
 
 > No PowerShell 5.1, o `>` grava o arquivo em UTF-16 e o `wrangler d1 execute --file` pode não conseguir ler. Gere o `.sql` do primeiro usuário pelo Git Bash, ou use `| Out-File -Encoding utf8 usuario.sql`.
 
-> **O `database_id` do D1 no `wrangler.toml` é provisório (zeros).** Antes de
-> fazer merge na `main`, crie o banco real (`npx wrangler d1 create
-> atraseven-sistema`) e o bucket privado (`npx wrangler r2 bucket create
-> atraseven-sistema`) e troque o ID. Um deploy com o ID provisório falha e
-> derruba a publicação do site junto.
-
-> **Deploys de preview usam o banco de produção.** No Pages, o D1 e o R2
-> declarados no `wrangler.toml` valem para produção **e** para os previews
-> (todo push em branch que não é a `main`). Ou seja: depois de trocar o
-> `database_id` pelo real, testar um branch no preview grava relatórios,
-> fotos e tentativas de verdade. Antes de usar preview com o sistema, crie um
-> D1 e um bucket só para isso e declare-os em `[env.preview]` no
-> `wrangler.toml` (com `[[env.preview.d1_databases]]` e
-> `[[env.preview.r2_buckets]]`).
+> **Banco e fotos na Cloudflare.** Produção (`main`): D1 `atraseven-sistema` e bucket R2 privado `atraseven-sistema`. Previews (os outros branches): D1 `atraseven-sistema-preview` e bucket `atraseven-sistema-preview`, declarados em `[env.preview]` no `wrangler.toml`, para testar sem gravar na produção. Migração nova: `npx wrangler d1 migrations apply atraseven-sistema --remote` e `npx wrangler d1 migrations apply atraseven-sistema-preview --remote --env preview`. Para voltar o banco a um ponto no tempo, use o Time Travel do D1 (`npx wrangler d1 time-travel info atraseven-sistema`).
 
 Decisões que não devem ser desfeitas:
 

@@ -13,14 +13,11 @@ compatibility_date = "2026-07-30"
 compatibility_flags = ["nodejs_compat"]
 
 # ── Sistema de relatórios (/sistema e /api) ─────────────────────────────
-# Banco D1. O database_id abaixo é PROVISÓRIO (zeros): serve só para
-# desenvolvimento local e testes. Antes de qualquer merge na main ele
-# precisa ser trocado pelo ID real (`wrangler d1 create atraseven-sistema`),
-# senão o deploy do Pages falha e derruba a publicação do site junto.
+# Produção (main): banco e bucket reais. Os IDs não são segredo.
 [[d1_databases]]
 binding = "DB"
 database_name = "atraseven-sistema"
-database_id = "00000000-0000-0000-0000-000000000000"
+database_id = "80b0a36c-3fcb-4062-ab66-d7d0bea2b555"
 migrations_dir = "migrations"
 
 # Fotos dos relatórios. Bucket PRIVADO, separado do bucket público do site:
@@ -28,3 +25,17 @@ migrations_dir = "migrations"
 [[r2_buckets]]
 binding = "FOTOS"
 bucket_name = "atraseven-sistema"
+
+# Previews (todo branch que não é a main): banco e bucket próprios, para
+# testar sem gravar na produção. Bindings não são herdados: repita os dois.
+[env.preview]
+
+[[env.preview.d1_databases]]
+binding = "DB"
+database_name = "atraseven-sistema-preview"
+database_id = "63ff7562-3cf9-432f-b881-619f9c9b415f"
+migrations_dir = "migrations"
+
+[[env.preview.r2_buckets]]
+binding = "FOTOS"
+bucket_name = "atraseven-sistema-preview"
