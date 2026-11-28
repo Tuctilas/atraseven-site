@@ -26,6 +26,23 @@ describe("rotas do escritório", () => {
       expect(lerRotaEscritorio(ruim)).toEqual({ nome: "relatorios", filtros: {} });
     }
   });
+
+  it("'Esqueci minha senha' e o link de criar senha (token de 64 hexadecimais)", () => {
+    const token = "0123456789abcdef".repeat(4);
+    expect(lerRotaEscritorio("#/esqueci")).toEqual({ nome: "esqueci" });
+    expect(lerRotaEscritorio(`#/senha/${token}`)).toEqual({ nome: "senha", token });
+    const ruins = [
+      "#/senha",
+      "#/senha/abc",
+      `#/senha/${token.slice(1)}`,
+      `#/senha/${token}0`,
+      `#/senha/${token.toUpperCase()}`,
+      `#/senha/${token.slice(1)}g`,
+      `#/senha/${token}/x`,
+      "#/esqueci/x",
+    ];
+    for (const ruim of ruins) expect(lerRotaEscritorio(ruim)).toEqual({ nome: "relatorios", filtros: {} });
+  });
 });
 
 describe("regras do escritório", () => {
@@ -69,7 +86,7 @@ describe("regras do escritório", () => {
   });
 
   it("a equipe só abre Relatórios e Clientes; o admin abre tudo", () => {
-    for (const nome of ["relatorios", "relatorio", "clientes", "cliente", "equipamento", "entrar"]) {
+    for (const nome of ["relatorios", "relatorio", "clientes", "cliente", "equipamento", "entrar", "esqueci", "senha"]) {
       expect(podeAbrir(nome, false)).toBe(true);
     }
     for (const nome of ["tecnicos", "tipos", "tipo", "tablets", "usuarios", "site"]) {

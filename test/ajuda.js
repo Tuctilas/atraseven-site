@@ -2,13 +2,18 @@
  * ajuda.js | Auxiliares dos testes da API: chamam handle() direto, com os
  * bindings locais do D1/R2.
  */
-import { env } from "cloudflare:test";
+import { env, createExecutionContext, waitOnExecutionContext } from "cloudflare:test";
 import { handle } from "../servidor/app.js";
 import { hashSenha } from "../servidor/cripto.js";
 
 export const BASE = "https://teste.local";
 
-export async function chamar(metodo, caminho, { corpo, cookie, tecnico, cabecalhos = {}, form } = {}) {
+/**
+ * ambiente: outro env no lugar do dos testes (ex.: sem a chave do Resend,
+ * Object.create(env, { RESEND_API_KEY: { value: undefined } })). O que a rota
+ * deixa para depois da resposta (waitUntil) termina antes de voltar daqui.
+ */
+export async function chamar(metodo, caminho, { corpo, cookie, tecnico, cabecalhos = {}, form, ambiente = env } = {}) {
   const h = new Headers(cabecalhos);
   if (metodo !== "GET" && !h.has("Origin")) h.set("Origin", BASE);
   if (cookie) h.set("Cookie", cookie);
@@ -20,7 +25,9 @@ export async function chamar(metodo, caminho, { corpo, cookie, tecnico, cabecalh
     h.set("Content-Type", "application/json");
     body = typeof corpo === "string" ? corpo : JSON.stringify(corpo);
   }
-  const res = await handle(new Request(BASE + caminho, { method: metodo, headers: h, body }), env);
+  const execucao = createExecutionContext();
+  const res = await handle(new Request(BASE + caminho, { method: metodo, headers: h, body }), ambiente, execucao);
+  await waitOnExecutionContext(execucao);
   const tipo = res.headers.get("Content-Type") || "";
   const dados = tipo.includes("application/json") ? await res.json() : null;
   return { status: res.status, dados, res };

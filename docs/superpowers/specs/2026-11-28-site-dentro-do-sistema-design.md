@@ -380,8 +380,9 @@ CREATE TABLE tokens_senha (
 - Token aleatório de 32 bytes; no banco só o SHA-256 (como as sessões). Um token
   novo para o mesmo usuário e finalidade invalida os anteriores. Usuário
   desativado: o link não vale.
-- Rotas: `POST /api/escritorio/esqueci` (público), `GET /api/escritorio/senha/:token`
-  (público: diz se vale e devolve nome e finalidade), `POST /api/escritorio/senha`
+- Rotas: `POST /api/escritorio/esqueci` (público), `POST /api/escritorio/senha/consultar`
+  (público: `{ token }` → diz se vale e devolve nome e finalidade; o token vai no
+  corpo, nunca no endereço, para não aparecer em log), `POST /api/escritorio/senha`
   (público: `{ token, senha }` → define a senha e cria a sessão),
   `POST /api/usuarios/:id/convite` e `POST /api/usuarios/:id/link-senha` (admin).
 - E-mails: remetente "Sistema ATRA SEVEN <sistema@envio.atraseven.com.br>", texto

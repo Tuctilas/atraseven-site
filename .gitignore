@@ -5,6 +5,9 @@ node_modules/
 .env
 .env.local
 .env.production
+# Variáveis e segredos do desenvolvimento local do Pages (ex.: RESEND_API_KEY)
+.dev.vars
+.dev.vars.*
 
 # Fotos enviadas localmente pela área ADM (em produção ficam no Supabase)
 uploads/

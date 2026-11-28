@@ -4,7 +4,7 @@
  * Usuário novo nasce equipe. Sempre sobra pelo menos um admin ativo.
  */
 import { json, lerJson, ErroHttp, agoraIso } from "../http.js";
-import { texto, textos, booleano, opcao, presente, idDaRota, erroCampo, exigirAlgo } from "../validar.js";
+import { texto, textos, booleano, opcao, presente, idDaRota, erroCampo, exigirAlgo, senhaValida } from "../validar.js";
 import { hashSenha } from "../cripto.js";
 import { stmtAtualizar, primeiroOu404, comAtivo } from "../db.js";
 
@@ -21,12 +21,6 @@ const PAPEIS = ["admin", "equipe"];
  */
 const sobraOutroAdmin = (alvo) =>
   `EXISTS (SELECT 1 FROM usuarios_escritorio o WHERE o.papel = 'admin' AND o.ativo = 1 AND o.id <> ${alvo})`;
-
-function senhaValida(dados) {
-  const s = dados.senha;
-  if (typeof s !== "string" || s.length < 10 || s.length > 200) throw erroCampo("senha", "mínimo de 10 caracteres");
-  return s;
-}
 
 function emailValido(dados) {
   const email = texto(dados, "email", { obrigatorio: true, max: 200 }).toLowerCase();

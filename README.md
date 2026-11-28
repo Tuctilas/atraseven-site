@@ -301,6 +301,9 @@ Decisões que não devem ser desfeitas:
 | `servidor/site-versoes.js` | A importação só grava o padrão se o `content.json` não existir; erro ao ler o bucket, ou fotos no arquivo que não batem com `SITE_R2DEV_ANTIGO`, não grava nada | Gravar o padrão num erro passageiro faria o site perder as fotos (a tabela deixaria de estar vazia, e a primeira publicação apagaria as fotos sem uso) |
 | `servidor/site-fotos.js` | A limpeza só apaga foto que nenhuma versão guardada usa e que foi enviada há mais de 24 h; sem versões, não apaga nada | Restaurar nunca aponta para foto apagada, e foto enviada e ainda não publicada não some |
 | `functions/fotos/[arquivo].js` | Fotos do site servidas fora da `/api` | A API responde com `noindex` e `no-store`; foto pública precisa de cache longo |
+| `servidor/rotas/senha.js` | "Esqueci minha senha" responde igual para qualquer e-mail, e procurar a pessoa, criar o link e enviar ficam para depois da resposta (`waitUntil`) | Nem a resposta nem o tempo dela revelam quem tem acesso ao sistema |
+| `servidor/rotas/senha.js` | Criar a senha pelo link é um lote só: cada comando leva a condição "o link ainda vale", e o link é marcado como usado no último | Link usado ou vencido nunca troca a senha, nem com dois pedidos ao mesmo tempo (duas abas, clique duplo) |
+| `servidor/tokens-senha.js` | O link leva o token só depois do `#`, e a tela manda o token no corpo de um `POST` | O token não aparece em log nem no endereço da API |
 
 ### App do tablet (`/sistema`)
 
@@ -333,3 +336,16 @@ Abra `http://localhost:8788/sistema/` e ative com o código **123456**. Os dados
 - **Papéis:** `admin` vê e muda tudo (técnicos, tipos, tablets, usuários e o site); `equipe` vê só Relatórios e Clientes. O primeiro usuário (`scripts/criar-usuario.mjs`) nasce admin; os criados pela tela nascem equipe, e o admin muda o papel em Usuários. Sempre sobra pelo menos um admin ativo.
 - **Tela Site** (`/sistema/#/site`, só admin): contato e fotos do site, publicados pela barra "Publicar no site". O Histórico guarda as 30 últimas versões e restaura qualquer uma. As fotos ficam no bucket `atrasevenfotos` e saem pelo próprio site em `/fotos/<arquivo>`; as que nenhuma versão usa são apagadas 24 h depois do envio.
 - Localmente, a equipe entra com `equipe@atraseven.local` / `senha-local-123`. O E2E (`npm run e2e`) também cobre a tela Site.
+
+### Senha por e-mail
+
+- Na entrada do escritório, **Esqueci minha senha** pede o e-mail e manda um link para criar uma senha nova, que vale por 1 hora. A tela responde sempre do mesmo jeito, tenha ou não cadastro. Ao salvar a senha nova, a pessoa já entra, e as outras sessões dela são encerradas.
+- Os e-mails saem pelo Resend, pela mesma conta e pelo mesmo domínio de envio do formulário do site, com o remetente `sistema@envio.atraseven.com.br`.
+- **Chave do Resend em produção (uma vez só):** no terminal, na pasta do projeto, rode o comando abaixo e, quando ele pedir, cole a mesma chave que está no Render (Environment → `RESEND_API_KEY`). A chave não aparece na tela, não vai para o repositório e passa a valer na próxima publicação.
+
+  ```bash
+  npx wrangler pages secret put RESEND_API_KEY --project-name atraseven-site
+  ```
+
+- **Sem a chave**, o "Esqueci minha senha" não envia nada (a tela mostra a mesma mensagem, que manda falar com o administrador), e o admin manda o link de senha nova pela tela Usuários.
+- O endereço dos links vem de `SITE_URL`, no `wrangler.toml` (só na produção: `https://www.atraseven.com.br`). Nos previews, o link usa o endereço do próprio preview. No computador, para o link apontar para o servidor local, ponha `SITE_URL=http://localhost:8788` num arquivo `.dev.vars` na pasta do projeto (ele fica fora do git).

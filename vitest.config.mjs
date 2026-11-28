@@ -11,7 +11,15 @@ export default defineConfig(async () => {
     plugins: [
       cloudflareTest({
         wrangler: { configPath: "./wrangler.toml" },
-        miniflare: { bindings: { TEST_MIGRATIONS: migracoes } },
+        miniflare: {
+          bindings: {
+            TEST_MIGRATIONS: migracoes,
+            // Resend de mentira: os testes interceptam o fetch, e o endereço
+            // .invalid nunca resolve, então nenhum e-mail sai de verdade.
+            RESEND_API_KEY: "re_teste",
+            RESEND_API_BASE: "https://resend.invalid",
+          },
+        },
       }),
     ],
     test: {

@@ -59,6 +59,13 @@ export function opcao(dados, campo, opcoes, { obrigatorio = false } = {}) {
   return v;
 }
 
+/** Senha nova do escritório (admin trocando, ou a pessoa pelo link): de 10 a 200 caracteres. */
+export function senhaValida(dados) {
+  const s = dados.senha;
+  if (typeof s !== "string" || s.length < 10 || s.length > 200) throw erroCampo("senha", "mínimo de 10 caracteres");
+  return s;
+}
+
 export function booleano(dados, campo) {
   const v = dados[campo];
   if (typeof v !== "boolean") throw erroCampo(campo, "deve ser verdadeiro ou falso");

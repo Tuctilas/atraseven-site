@@ -14,10 +14,27 @@ for (const registrar of registradores) registrar(roteador.add);
 
 const ESCRITA = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 
-export async function handle(request, env) {
+/**
+ * Para o que não deve atrasar a resposta (o e-mail do "Esqueci minha
+ * senha"): roda depois de responder, pelo waitUntil do Pages. Sem ele
+ * (chamada direta, sem contexto de execução), roda antes de responder. Um
+ * erro na tarefa vai para o log, sem dados de ninguém, e não muda a resposta.
+ */
+function segundoPlano(execucao) {
+  return async (tarefa) => {
+    const promessa = Promise.resolve()
+      .then(tarefa)
+      .catch((erro) => console.error("[api] tarefa depois da resposta falhou:", erro?.name, erro?.message));
+    if (typeof execucao?.waitUntil === "function") execucao.waitUntil(promessa);
+    else await promessa;
+  };
+}
+
+/** execucao: o contexto do Pages (ou dos testes), com waitUntil. */
+export async function handle(request, env, execucao = null) {
   let resposta;
   try {
-    resposta = await processar(request, env);
+    resposta = await processar(request, env, execucao);
   } catch (erro) {
     resposta = respostaErro(erro);
   }
@@ -28,7 +45,7 @@ export async function handle(request, env) {
   return new Response(resposta.body, { status: resposta.status, headers: cabecalhos });
 }
 
-async function processar(request, env) {
+async function processar(request, env, execucao) {
   const url = new URL(request.url);
 
   // Front e API têm a mesma origem. Escrita vinda de outra origem é
@@ -42,7 +59,7 @@ async function processar(request, env) {
     throw achado.metodoErrado ? new ErroHttp(405, "Método não permitido.") : new ErroHttp(404, "Não encontrado.");
   }
 
-  const ctx = { request, env, url, params: achado.params, sessao: null };
+  const ctx = { request, env, url, params: achado.params, sessao: null, emSegundoPlano: segundoPlano(execucao) };
   if (achado.rota.papeis !== "publico") {
     ctx.sessao = await carregarSessao(env, request);
     if (!ctx.sessao) throw new ErroHttp(401, "Sessão expirada. Entre novamente.", { codigo: "sem_sessao" });
