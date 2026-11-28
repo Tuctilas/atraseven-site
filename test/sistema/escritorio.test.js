@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { lerRotaEscritorio, hashRelatorios } from "../../sistema/js/escritorio/rotas.js";
-import { acaoDeStatus, naoVisto, totalHoras, moverNaOrdem, secoesDe, textoEvento, resumoEstados } from "../../sistema/js/escritorio/regras.js";
+import { acaoDeStatus, naoVisto, totalHoras, moverNaOrdem, secoesDe, textoEvento, resumoEstados, podeAbrir } from "../../sistema/js/escritorio/regras.js";
 
 describe("rotas do escritório", () => {
   it("lista de relatórios com filtros vindos do endereço", () => {
@@ -66,5 +66,16 @@ describe("regras do escritório", () => {
     expect(textoEvento({ acao: "status", detalhe: "recebido", ator_nome: "Ana" })).toBe("Marcado como Recebido por Ana");
     expect(textoEvento({ acao: "reaberto", ator_nome: "Ana" })).toBe("Reaberto por Ana");
     expect(textoEvento({ acao: "criado", ator_nome: null })).toBe("Criado por —");
+  });
+
+  it("a equipe só abre Relatórios e Clientes; o admin abre tudo", () => {
+    for (const nome of ["relatorios", "relatorio", "clientes", "cliente", "equipamento", "entrar"]) {
+      expect(podeAbrir(nome, false)).toBe(true);
+    }
+    for (const nome of ["tecnicos", "tipos", "tipo", "tablets", "usuarios"]) {
+      expect(podeAbrir(nome, false)).toBe(false);
+      expect(podeAbrir(nome, undefined)).toBe(false);
+      expect(podeAbrir(nome, true)).toBe(true);
+    }
   });
 });
