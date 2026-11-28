@@ -34,6 +34,7 @@ Na Fase 1, o formulário de contato **continua no Render** (`js/main.js` e `js/c
 - Textos da tela, mensagens de erro, comentários e mensagens de commit em português do Brasil. Commits no estilo do repositório (verbo no presente: "Cria…", "Leva…") e terminados com a linha `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
 - Se o git do PC não tiver identidade, faça os commits com `git -c user.name="…" -c user.email="…" commit …`, usando o autor dos commits anteriores (`git log -1 --format="%an <%ae>"`). Não altere a configuração do git.
 - Comandos de teste: `npx vitest run <arquivo>` para um arquivo e `npm test` para a suíte toda (D1 e R2 locais, zerados antes de cada teste por `test/setup.js`).
+- **Execução por subagentes:** os passos "Conferir no navegador" das Tarefas 3, 7, 8 e 9 (os que sobem `npm run sistema:dev`) ficam para quem coordena a execução, numa passada só, depois da Tarefa 10 e antes da Tarefa 11. Quem implementa uma tarefa não sobe o servidor de desenvolvimento (no Windows, o processo pode ficar preso na porta e travar as tarefas seguintes) e anota no relatório que esse passo ficou para a coordenação. O `npm run e2e` da Tarefa 10 pode rodar: o Playwright sobe e derruba o próprio servidor.
 
 ## Decisões deste plano (detalham a spec)
 
@@ -60,6 +61,8 @@ Na Fase 1, o formulário de contato **continua no Render** (`js/main.js` e `js/c
 | `servidor/http.js` | `etagConfere()` |
 | `servidor/site-conteudo.js` (novo) | Modelo do conteúdo: normalização, conversão do `content.json`, fotos usadas, resumo das mudanças |
 | `servidor/site-versoes.js` (novo) | Versões no D1: atual, importação, gravação com `base`, poda em 30, listagem |
+| `servidor/imagem.js` (novo) | Tipo da imagem pelos primeiros bytes, para as fotos dos relatórios e as do site |
+| `servidor/rotas/fotos.js` | Fotos dos relatórios passam a usar `servidor/imagem.js` (mesmos tipos aceitos de hoje) |
 | `servidor/site-fotos.js` (novo) | Fotos do site: envio, entrega em `/fotos/` e limpeza das órfãs |
 | `servidor/rotas/site.js` (novo) | Rotas `/api/site/…` |
 | `servidor/rotas/index.js` | Registra as rotas do site |
@@ -1542,14 +1545,14 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 ### Tarefa 6: Fotos do site (envio, entrega em `/fotos/` e limpeza)
 
 **Arquivos:**
-- Criar: `servidor/site-fotos.js`, `functions/fotos/[arquivo].js`
-- Modificar: `servidor/rotas/site.js`, `docs/sistema-api.md`
-- Testar: `test/site-fotos.test.js` (novo), `test/permissoes.test.js`
+- Criar: `servidor/imagem.js`, `servidor/site-fotos.js`, `functions/fotos/[arquivo].js`
+- Modificar: `servidor/rotas/fotos.js` (passa a usar `servidor/imagem.js`), `servidor/rotas/site.js`, `docs/sistema-api.md`
+- Testar: `test/site-fotos.test.js` (novo), `test/fotos.test.js`, `test/permissoes.test.js`
 
 **Interfaces:**
 - Consome: `env.SITE` (Tarefa 5); `nomeDeFotoValido`, `arquivosDoConteudo` (Tarefa 4); `etagConfere` (Tarefa 5); a tabela `site_versoes`.
+- Produz, em `servidor/imagem.js`: `tipoPelosBytes(bytes) → "image/jpeg" | "image/png" | "image/webp" | "image/gif" | "image/avif" | null`, usada pelas fotos dos relatórios e pelas do site (cada uma decide quais tipos aceita).
 - Produz, em `servidor/site-fotos.js`:
-  - `tipoPelosBytes(bytes) → "image/jpeg" | "image/png" | "image/webp" | "image/gif" | "image/avif" | null`
   - `nomeSaneado(nomeOriginal) → string`
   - `receberFoto(request, env) → Response` (`201 { url }`)
   - `entregarFoto(request, env, arquivo) → Response`
@@ -1570,7 +1573,8 @@ import { env } from "cloudflare:test";
 import { describe, it, expect, beforeEach } from "vitest";
 import { BASE, chamar, entrarEscritorio } from "./ajuda.js";
 import { onRequest } from "../functions/fotos/[arquivo].js";
-import { limparFotosOrfas, tipoPelosBytes, nomeSaneado } from "../servidor/site-fotos.js";
+import { limparFotosOrfas, nomeSaneado } from "../servidor/site-fotos.js";
+import { tipoPelosBytes } from "../servidor/imagem.js";
 
 const ascii = (texto) => [...texto].map((c) => c.charCodeAt(0));
 const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 16, 74, 70, 73, 70, 0, 1]);
@@ -1718,33 +1722,30 @@ Em `test/permissoes.test.js`, acrescente ao fim da lista `ROTAS`:
   ["POST", "/api/site/fotos", A],
 ```
 
+Em `test/fotos.test.js` (fotos dos relatórios, que passam a usar a mesma detecção), acrescente no fim do teste "recusa SVG e arquivo cujo conteúdo não bate com o tipo":
+
+```js
+    // GIF é imagem de verdade, mas os relatórios aceitam só JPEG, PNG e WebP.
+    const gif = new TextEncoder().encode("GIF89a\u0001\u0000\u0001\u0000");
+    expect((await enviar(gif, "image/gif")).status).toBe(415);
+```
+
 - [ ] **Passo 2: Rodar e ver falhar**
 
-Run: `npx vitest run test/site-fotos.test.js test/permissoes.test.js`
-Esperado: FALHA (`servidor/site-fotos.js` e a Function não existem).
+Run: `npx vitest run test/site-fotos.test.js test/fotos.test.js test/permissoes.test.js`
+Esperado: FALHA (`servidor/site-fotos.js`, `servidor/imagem.js` e a Function não existem). O teste novo de `test/fotos.test.js` já passa: ele protege os relatórios na troca do passo 3.
 
-- [ ] **Passo 3: `servidor/site-fotos.js`**
+- [ ] **Passo 3: `servidor/imagem.js` (detecção comum) e `servidor/site-fotos.js`**
+
+`servidor/imagem.js`:
 
 ```js
 /**
- * site-fotos.js | Fotos do site institucional no bucket do site (binding
- * SITE, chaves em photos/): envio pelo admin, entrega pública em
- * /fotos/<arquivo> e limpeza das fotos que nenhuma versão guardada usa.
- * O tipo vem dos primeiros bytes (nada de SVG, que executa script) e é o
- * servidor que escolhe o nome e o Content-Type.
+ * imagem.js | Tipo de uma imagem pelos primeiros bytes. O tipo declarado
+ * pelo navegador não é confiável, e SVG fica de fora (executa script).
+ * Cada uso decide quais tipos aceita: as fotos dos relatórios (JPEG, PNG
+ * e WebP) e as do site (também GIF e AVIF).
  */
-import { ErroHttp, json, etagConfere } from "./http.js";
-import { erroCampo } from "./validar.js";
-import { arquivosDoConteudo, nomeDeFotoValido } from "./site-conteudo.js";
-
-const MAX_BYTES = 5 * 1024 * 1024;
-const UM_DIA_MS = 24 * 60 * 60 * 1000;
-const UM_ANO = "public, max-age=31536000, immutable";
-const FOTO_GRANDE = "A foto passa de 5 MB. Reduza o tamanho e envie de novo.";
-const FORMATO_NAO_ACEITO = "Formato não aceito. Envie JPG, PNG, WebP, GIF ou AVIF (fotos HEIC do iPhone precisam ser convertidas).";
-const EXTENSAO = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/gif": "gif", "image/avif": "avif" };
-
-/** Tipo da imagem pelos primeiros bytes; o tipo declarado no envio não vale. */
 export function tipoPelosBytes(b) {
   const ascii = (ini, fim) => String.fromCharCode(...b.slice(ini, fim));
   if (b.length >= 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return "image/jpeg";
@@ -1754,6 +1755,36 @@ export function tipoPelosBytes(b) {
   if (b.length >= 12 && ascii(4, 8) === "ftyp" && ["avif", "avis"].includes(ascii(8, 12))) return "image/avif";
   return null;
 }
+```
+
+Em `servidor/rotas/fotos.js` (fotos dos relatórios): apague a função local `tipoPelosBytes`, acrescente `import { tipoPelosBytes } from "../imagem.js";` aos imports e troque a linha `if (!mime || mime !== arquivo.type) throw new ErroHttp(415, FORMATO_NAO_ACEITO);` por:
+
+```js
+    // Os relatórios aceitam só JPEG, PNG e WebP, e o tipo declarado tem de bater com o conteúdo.
+    if (!mime || !EXTENSAO[mime] || mime !== arquivo.type) throw new ErroHttp(415, FORMATO_NAO_ACEITO);
+```
+
+`servidor/site-fotos.js`:
+
+```js
+/**
+ * site-fotos.js | Fotos do site institucional no bucket do site (binding
+ * SITE, chaves em photos/): envio pelo admin, entrega pública em
+ * /fotos/<arquivo> e limpeza das fotos que nenhuma versão guardada usa.
+ * O tipo vem dos primeiros bytes (servidor/imagem.js; nada de SVG, que
+ * executa script), e é o servidor que escolhe o nome e o Content-Type.
+ */
+import { ErroHttp, json, etagConfere } from "./http.js";
+import { erroCampo } from "./validar.js";
+import { tipoPelosBytes } from "./imagem.js";
+import { arquivosDoConteudo, nomeDeFotoValido } from "./site-conteudo.js";
+
+const MAX_BYTES = 5 * 1024 * 1024;
+const UM_DIA_MS = 24 * 60 * 60 * 1000;
+const UM_ANO = "public, max-age=31536000, immutable";
+const FOTO_GRANDE = "A foto passa de 5 MB. Reduza o tamanho e envie de novo.";
+const FORMATO_NAO_ACEITO = "Formato não aceito. Envie JPG, PNG, WebP, GIF ou AVIF (fotos HEIC do iPhone precisam ser convertidas).";
+const EXTENSAO = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/gif": "gif", "image/avif": "avif" };
 
 /** Parte legível do nome do arquivo: sem acento, minúsculas, só letras, números e hífen. */
 export function nomeSaneado(nomeOriginal) {
@@ -1898,7 +1929,7 @@ async function limparSemFalhar(env) {
 
 - [ ] **Passo 6: Rodar e ver passar**
 
-Run: `npx vitest run test/site-fotos.test.js test/site.test.js test/permissoes.test.js`
+Run: `npx vitest run test/site-fotos.test.js test/fotos.test.js test/site.test.js test/permissoes.test.js`
 Esperado: PASSA.
 
 - [ ] **Passo 7: Contrato**
@@ -1937,7 +1968,7 @@ Run: `npm test`
 Esperado: PASSA.
 
 ```bash
-git add servidor/site-fotos.js "functions/fotos/[arquivo].js" servidor/rotas/site.js test/site-fotos.test.js test/permissoes.test.js docs/sistema-api.md
+git add servidor/imagem.js servidor/site-fotos.js "functions/fotos/[arquivo].js" servidor/rotas/fotos.js servidor/rotas/site.js test/site-fotos.test.js test/fotos.test.js test/permissoes.test.js docs/sistema-api.md
 git commit -m "Envia as fotos do site pelo sistema e serve em /fotos, limpando as que ficaram sem uso
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
