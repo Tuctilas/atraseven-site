@@ -39,7 +39,7 @@ python3 -m http.server 8000
 - Layout responsivo
 
 
-O site tem modo escuro: segue o tema do aparelho, e o botão do topo troca (a escolha fica guardada no navegador). As cores ficam em variáveis no começo de `css/style.css`.
+O site tem modo escuro: segue o tema do aparelho, e o botão do topo troca (a escolha fica guardada no navegador). Ele vale também no sistema (`/sistema`: botão "Modo escuro" no menu do escritório e no fim da tela de início do tablet), e a escolha é a mesma para os dois. As cores ficam em variáveis no começo de `css/style.css`.
 
 ## Deploy do site (frontend)
 

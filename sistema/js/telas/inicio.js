@@ -7,6 +7,7 @@ import { api } from "../servicos.js";
 import { query } from "../api.js";
 import { haQuanto, nomeEquipamento } from "../formato.js";
 import { caminhoRelatorio } from "../rotas.js";
+import { BotaoTema } from "../tema.js";
 import { useCarga, Cabecalho, Carregando, ErroCarga, irPara } from "../componentes.js";
 
 export function TelaInicio({ tecnico }) {
@@ -46,5 +47,6 @@ export function TelaInicio({ tecnico }) {
       )}
     </ul>
     ${dados && relatorios.length < dados.total && html`<button class="botao botao-largo" onClick=${verMais} disabled=${carregando}>Ver mais</button>`}
+    <p class="tema-rodape"><${BotaoTema} /></p>
   </div>`;
 }

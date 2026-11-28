@@ -14,6 +14,7 @@ import { TelaClientes, TelaCliente, TelaEquipamento } from "./clientes.js";
 import { TelaTecnicos, TelaTablets, TelaUsuarios } from "./cadastros.js";
 import { TelaTipos, TelaTipo } from "./tipos.js";
 import { TelaSite } from "./site.js";
+import { BotaoTema } from "../tema.js";
 
 const MENU = [
   ["relatorios", "Relatórios"],
@@ -104,7 +105,7 @@ export function AppEscritorio({ sessao, aoSair }) {
   const secao = SECAO[rota.nome] ?? rota.nome;
   return html`<div class="e-app">
     <nav class="e-menu nao-imprimir" aria-label="Menu do escritório">
-      <div class="marca e-marca"><img src="./icones/logo-marca.svg" alt="" width="39" height="36" /><span>ATRA <b>SEVEN</b></span></div>
+      <div class="marca e-marca"><img class="logo-claro" src="./icones/logo-marca.svg" alt="" width="39" height="36" /><img class="logo-escuro" src="./icones/logo-marca-escuro.svg" alt="" width="39" height="36" /><span>ATRA <b>SEVEN</b></span></div>
       ${MENU.filter(([chave]) => podeAbrir(chave, sessao.admin)).map(
         ([chave, rotulo]) => html`<a key=${chave} class=${`e-menu-item ${secao === chave ? "e-menu-atual" : ""}`} aria-current=${secao === chave ? "page" : undefined} href=${`#/${chave}`}>
           ${rotulo}${chave === "relatorios" && naoVistos > 0 && html` <span class="selo" title="Enviados ainda não vistos">${naoVistos}</span>`}
@@ -112,6 +113,7 @@ export function AppEscritorio({ sessao, aoSair }) {
       )}
       <div class="e-menu-rodape">
         <span>${sessao.nome}</span>
+        <${BotaoTema} />
         <button type="button" class="botao-link" onClick=${sair}>Sair</button>
       </div>
     </nav>

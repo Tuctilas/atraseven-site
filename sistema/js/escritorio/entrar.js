@@ -25,7 +25,7 @@ export function TelaEntrar({ aoEntrar, aviso = null }) {
   }
 
   return html`<main class="tela tela-estreita e-entrada">
-    <div class="marca"><img src="./icones/logo-marca.svg" alt="" width="61" height="56" /><span>ATRA <b>SEVEN</b></span></div>
+    <div class="marca"><img class="logo-claro" src="./icones/logo-marca.svg" alt="" width="61" height="56" /><img class="logo-escuro" src="./icones/logo-marca-escuro.svg" alt="" width="61" height="56" /><span>ATRA <b>SEVEN</b></span></div>
     <h1 class="titulo-tela">Escritório</h1>
     ${aviso && html`<p class="alerta" role="alert">${aviso}</p>`}
     <form class="formulario" onSubmit=${entrar}>

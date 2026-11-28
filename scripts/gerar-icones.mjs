@@ -3,7 +3,7 @@
  * (sistema/icones/logo-marca.svg: o A verde com a engrenagem cinza):
  *   favicon.svg                    símbolo branco sobre o quadrado verde (aba e Google)
  *   img/logo-marca.svg             cópia do símbolo para o topo do site
- *   img/logo-marca-escuro.svg      o mesmo símbolo com a engrenagem mais clara (topo no modo escuro)
+ *   img/logo-marca-escuro.svg      o mesmo símbolo com a engrenagem mais clara (topo no modo escuro; cópia em sistema/icones/)
  *   sistema/icones/icone-192.png   ícone do app: fundo verde em toda a área
  *   sistema/icones/icone-512.png     ("maskable": o Android recorta no formato dele)
  *   img/logo.png                   512×512, símbolo colorido sobre branco (dados para o Google)
@@ -94,6 +94,9 @@ console.log(`+ ${path.join("img", "logo-marca.svg")}`);
 if (!svg.includes("#656666")) throw new Error("logo-marca.svg sem a engrenagem #656666: não dá para gerar a versão escura.");
 await writeFile(path.join(ROOT, "img", "logo-marca-escuro.svg"), svg.replaceAll("#656666", "#b4b6b6"));
 console.log(`+ ${path.join("img", "logo-marca-escuro.svg")}`);
+// O sistema (/sistema) usa a mesma versão escura na marca d'água e nas telas de entrada.
+await writeFile(path.join(ROOT, "sistema", "icones", "logo-marca-escuro.svg"), svg.replaceAll("#656666", "#b4b6b6"));
+console.log(`+ ${path.join("sistema", "icones", "logo-marca-escuro.svg")}`);
 
 let navegador;
 try {
