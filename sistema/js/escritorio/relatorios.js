@@ -7,7 +7,7 @@ import { html, useState, useEffect } from "../preact.js";
 import { api } from "../servicos.js";
 import { query } from "../api.js";
 import { haQuanto, dataHora, nomeEquipamento, ROTULO_STATUS } from "../formato.js";
-import { useCarga, Carregando, ErroCarga, irPara } from "../componentes.js";
+import { useCarga, Carregando, ErroCarga, irOuRecarregar } from "../componentes.js";
 import { hashRelatorios } from "./rotas.js";
 import { naoVisto } from "./regras.js";
 import { Pagina, Paginacao, SeloStatus } from "./ui.js";
@@ -28,7 +28,7 @@ export function TelaRelatorios({ filtros }) {
   function filtrar(e) {
     e.preventDefault();
     const novos = Object.fromEntries(CAMPOS_FORM.map((c) => [c, (form[c] ?? "").trim()]));
-    irPara(hashRelatorios({ ...novos, cliente_id: filtros.cliente_id }));
+    irOuRecarregar(hashRelatorios({ ...novos, cliente_id: filtros.cliente_id }), lista.recarregar);
   }
 
   const { dados } = lista;

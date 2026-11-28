@@ -63,6 +63,14 @@ describe("fila de fotos", () => {
     expect(await fila.listar(1)).toEqual([]);
   });
 
+  it("403 deixa a foto como 'falhou' (volta a tentar), não como 'erro'", async () => {
+    const { fila } = montar([new ErroApi(403, { erro: "Sem permissão para esta ação." })]);
+    await fila.adicionar({ relatorioId: 1, blob, etapa: "chegada", tecnicoId: 3 });
+    await fila.processar();
+    const [r] = await fila.listar(1);
+    expect(r.estado).toBe("falhou");
+  });
+
   it("relatório já enviado: descarta e avisa", async () => {
     const { fila, eventos } = montar([new ErroApi(409, { codigo: "nao_editavel", erro: "Já foi enviado." })]);
     await fila.adicionar({ relatorioId: 1, blob, etapa: "chegada", tecnicoId: 3 });

@@ -2,11 +2,11 @@
  * escritorio/clientes.js | Clientes (lista, busca, cadastro, edição),
  * equipamentos de cada cliente e o histórico de cada equipamento.
  */
-import { html, useState } from "../preact.js";
+import { html, useState, useEffect } from "../preact.js";
 import { api, avisar } from "../servicos.js";
 import { query } from "../api.js";
 import { dataCurta, nomeEquipamento } from "../formato.js";
-import { useCarga, Carregando, ErroCarga, irPara } from "../componentes.js";
+import { useCarga, Carregando, ErroCarga, irPara, irOuRecarregar } from "../componentes.js";
 import { hashRelatorios } from "./rotas.js";
 import { Pagina, Formulario, Paginacao, SeloStatus } from "./ui.js";
 
@@ -32,6 +32,7 @@ const comTipoNumerico = (v) => ({ ...v, tipo_id: Number(v.tipo_id) });
 export function TelaClientes({ q, pagina }) {
   const [novo, setNovo] = useState(false);
   const [busca, setBusca] = useState(q);
+  useEffect(() => setBusca(q), [q]); // voltar/avançar no navegador
   const { dados, erro, carregando, recarregar } = useCarga(() => api.get(`/api/clientes${query({ q, pagina })}`), [q, pagina]);
 
   async function criar(valores) {
@@ -42,7 +43,7 @@ export function TelaClientes({ q, pagina }) {
 
   return html`<${Pagina} titulo="Clientes" acoes=${!novo && html`<button class="botao botao-principal" onClick=${() => setNovo(true)}>+ Novo cliente</button>`}>
     ${novo && html`<div class="e-cartao"><h2 class="e-subtitulo">Novo cliente</h2><${Formulario} campos=${CAMPOS_CLIENTE} aoSalvar=${criar} aoCancelar=${() => setNovo(false)} textoBotao="Cadastrar" /></div>`}
-    <form class="e-filtros" onSubmit=${(e) => (e.preventDefault(), irPara(`#/clientes${query({ q: busca.trim() })}`))}>
+    <form class="e-filtros" onSubmit=${(e) => (e.preventDefault(), irOuRecarregar(`#/clientes${query({ q: busca.trim() })}`, recarregar))}>
       <label class="campo e-filtro-busca"><span class="campo-rotulo">Busca</span>
         <input class="entrada" type="search" placeholder="Nome, cidade ou CNPJ" value=${busca} onInput=${(e) => setBusca(e.currentTarget.value)} />
       </label>

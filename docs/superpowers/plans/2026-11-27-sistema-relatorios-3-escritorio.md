@@ -2271,6 +2271,15 @@ Espere o deploy de produção (`npx wrangler pages deployment list --project-nam
 4. O usuário entra em `https://www.atraseven.com.br/sistema/#/entrar`, cadastra técnicos, tipos e checklists e autoriza o primeiro tablet.
 5. **Teste manual num Android real (spec 10):** ativar, "Adicionar à tela inicial", câmera, alvos de toque, criar e enviar um relatório de teste; no escritório, imprimir / salvar PDF. O relatório de teste fica registrado (a spec não prevê exclusão); marque na OS que é teste.
 
+## Correções da revisão antes de publicar
+
+A revisão da Task 6 achou dois problemas importantes e vários menores, corrigidos num commit próprio antes do push. O código das tasks acima é o de antes; o do repositório é o corrigido.
+
+1. **Sessão do escritório que nunca expirava:** a contagem de não vistos, de minuto em minuto, renovava a sessão para sempre. Agora ela só conta de minuto em minuto com a aba visível e alguém mexendo nos últimos 15 min (e a cada troca de tela).
+2. **Fila do tablet descartada com sessão de escritório no aparelho:** as filas só trabalham com sessão de tablet (`ativarFilas()` em `servicos.js`, chamado pelo `app.js`), e um 403 pausa a fila (`sem_permissao`) e deixa a foto como "falhou", em vez de descartar.
+
+Menores: endereço do escritório sem sessão abre o login e volta para o mesmo endereço depois; o `Formulario` reinicia por registro (`key`), sem levar a senha de um usuário para outro; "Sair" sem rede avisa em vez de fingir que saiu; `useCarga` e a contagem descartam respostas atrasadas; ↑/↓ do checklist espera a lista nova; Ctrl+P acerta "Impresso em" e pede as fotos; a foto ampliada prende o foco e trava a rolagem; "Filtrar"/"Buscar" sem mudar o endereço recarrega; a busca de clientes acompanha voltar/avançar; o servidor do E2E encerra a árvore de processos no Windows.
+
 ## Próximo passo
 
 Fora do escopo agora (spec 12): modo offline completo, aviso por e-mail, orçamento com preços, relatório para o cliente final, exclusão de relatórios e PIN por técnico.

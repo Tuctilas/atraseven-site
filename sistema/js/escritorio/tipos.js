@@ -20,7 +20,8 @@ async function executar(fazer, aviso, recarregar) {
   } catch (e) {
     avisar(e.message, "erro");
   }
-  recarregar();
+  // Esperar a lista nova: um segundo ↑/↓ precisa da ordem já atualizada.
+  await recarregar();
 }
 
 export function TelaTipos() {
@@ -37,7 +38,7 @@ export function TelaTipos() {
 
   return html`<${Pagina} titulo="Tipos de redutor e checklists" acoes=${editando === null && html`<button class="botao botao-principal" onClick=${() => setEditando("novo")}>+ Novo tipo</button>`}>
     ${editando !== null &&
-    html`<div class="e-cartao"><${Formulario} campos=${[{ nome: "nome", rotulo: "Nome do tipo", obrigatorio: true, max: 80 }]} inicial=${editando === "novo" ? {} : editando} aoSalvar=${salvar} aoCancelar=${() => setEditando(null)} /></div>`}
+    html`<div class="e-cartao"><${Formulario} key=${editando === "novo" ? "novo" : editando.id} campos=${[{ nome: "nome", rotulo: "Nome do tipo", obrigatorio: true, max: 80 }]} inicial=${editando === "novo" ? {} : editando} aoSalvar=${salvar} aoCancelar=${() => setEditando(null)} /></div>`}
     ${erro && html`<${ErroCarga} erro=${erro} tentarDeNovo=${recarregar} />`}
     ${carregando && !dados && html`<${Carregando} />`}
     ${dados &&
@@ -89,7 +90,7 @@ export function TelaTipo({ id }) {
     <p class="dica">Os itens ativos são copiados para cada relatório novo deste tipo, nesta ordem. Mudanças aqui não alteram relatórios já abertos.</p>
     ${editando !== null &&
     html`<div class="e-cartao"><h2 class="e-subtitulo">${editando === "novo" ? "Novo item" : "Editar item"}</h2>
-      <${Formulario} campos=${camposItem(secoesDe(tipo.itens))} inicial=${editando === "novo" ? { formato: "estado" } : editando} aoSalvar=${salvar} aoCancelar=${() => setEditando(null)} /></div>`}
+      <${Formulario} key=${editando === "novo" ? "novo" : editando.id} campos=${camposItem(secoesDe(tipo.itens))} inicial=${editando === "novo" ? { formato: "estado" } : editando} aoSalvar=${salvar} aoCancelar=${() => setEditando(null)} /></div>`}
     ${tipo.itens.length === 0 && html`<p class="vazio">Nenhum item ainda.</p>`}
     ${tipo.itens.length > 0 &&
     html`<table class="e-tabela"><thead><tr><th>Ordem</th><th>Seção</th><th>Item</th><th>Formato</th><th>Unidade</th><th>Referência</th><th></th></tr></thead>

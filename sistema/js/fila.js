@@ -7,7 +7,9 @@
  *   - uma fila por relatório, enviada em ordem, uma alteração por vez;
  *   - rede, 5xx e 429: tenta de novo com espera crescente (1 s, 2 s, 5 s,
  *     10 s, depois a cada 30 s) ou na hora, com acordar();
- *   - 401 sem_sessao e 400 tecnico_invalido: pausa TUDO até retomar();
+ *   - 401 sem_sessao, 400 tecnico_invalido e 403 (a sessão não é de
+ *     tablet, ex.: alguém entrou como escritório neste aparelho): pausa
+ *     TUDO até retomar(), sem perder nada;
  *   - 409 nao_editavel: o relatório foi enviado; descarta a fila dele;
  *   - DELETE com 404: já tinha sido apagado; conta como feito;
  *   - outros erros (validação, limite): descarta só aquela alteração.
@@ -43,7 +45,7 @@ export function criarFila({
   /** relatorioId → { ops, ids, emVoo, tentativa, timer, rodando } */
   const filas = new Map();
   const ouvintes = new Set();
-  let pausa = null; // null | "sem_sessao" | "tecnico_invalido"
+  let pausa = null; // null | "sem_sessao" | "tecnico_invalido" | "sem_permissao"
   let tecnicoInvalido = null; // o técnico recusado, quando a pausa é "tecnico_invalido"
 
   // Recupera o que ficou gravado (app fechado com alterações pendentes).
@@ -139,6 +141,9 @@ export function criarFila({
       pausa = erro.codigo;
       tecnicoInvalido = erro.codigo === "tecnico_invalido" ? op.tecnicoId : null;
       emitir({ tipo: "pausa", motivo: erro.codigo, erro });
+    } else if (erro.status === 403) {
+      pausa = "sem_permissao";
+      emitir({ tipo: "pausa", motivo: "sem_permissao", erro });
     } else if (erro.codigo === "nao_editavel") {
       const descartadas = f.ops.splice(0);
       emitir({ tipo: "nao_editavel", relatorioId, erro, descartadas });

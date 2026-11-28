@@ -4,7 +4,7 @@
  * Imprimir / Salvar PDF (window.print com a folha de impressão de
  * escritorio.css). Abrir um relatório enviado o marca como visto (API).
  */
-import { html, useState, useEffect } from "../preact.js";
+import { html, useState, useEffect, useRef } from "../preact.js";
 import { api, avisar, eventos } from "../servicos.js";
 import { dataHora, dataCurta, nomeEquipamento, numeroBr, ROTULO_ESTADO, ROTULO_ETAPA, ROTULO_SITUACAO } from "../formato.js";
 import { agruparPorSecao } from "../relatorio-local.js";
@@ -21,6 +21,18 @@ export function TelaRelatorioEscritorio({ id }) {
   }, [id]);
   const [ocupado, setOcupado] = useState(false);
   const [ampliada, setAmpliada] = useState(null); // índice da foto aberta
+  const impressoEm = useRef(null);
+
+  // Ctrl+P também imprime: na hora, acerta "Impresso em" e pede as fotos
+  // que ainda não carregaram (o botão Imprimir, além disso, espera por elas).
+  useEffect(() => {
+    const antesDeImprimir = () => {
+      if (impressoEm.current) impressoEm.current.textContent = dataHora(new Date().toISOString());
+      for (const img of document.querySelectorAll(".e-fotos img")) img.loading = "eager";
+    };
+    addEventListener("beforeprint", antesDeImprimir);
+    return () => removeEventListener("beforeprint", antesDeImprimir);
+  }, []);
 
   async function acao(fazer, aviso) {
     setOcupado(true);
@@ -49,7 +61,7 @@ export function TelaRelatorioEscritorio({ id }) {
   return html`<${Pagina} titulo=${`OS ${r.numero_os}`} voltar="#/relatorios" acoes=${acoes}>
     <div class="so-impressao e-cabecalho-impressao">
       <img src="/favicon.svg" alt="" width="40" height="40" />
-      <div><b>ATRA SEVEN</b> · Relatório de manutenção<br />Impresso em ${dataHora(new Date().toISOString())}</div>
+      <div><b>ATRA SEVEN</b> · Relatório de manutenção<br />Impresso em <span ref=${impressoEm}>${dataHora(new Date().toISOString())}</span></div>
     </div>
     <p class="e-linha-status"><${SeloStatus} status=${r.status} />
       ${r.enviado_em && html` Enviado por ${r.enviado_por_nome ?? "—"} em ${dataHora(r.enviado_em)}`}</p>
@@ -137,19 +149,42 @@ function resposta(i) {
   return html`<span class="e-texto-longo">${i.valor_texto ?? "—"}</span>`;
 }
 
-/** Foto em tela cheia, com anterior/próxima (setas do teclado) e Esc para fechar. */
+/**
+ * Foto em tela cheia, com anterior/próxima (setas do teclado) e Esc para
+ * fechar. O foco fica dentro da janela (Tab circula nos botões), a página
+ * de trás não rola, e ao fechar o foco volta para onde estava.
+ */
 function Ampliada({ fotos, indice, mudar }) {
   const f = fotos[indice];
+  const janela = useRef(null);
+
+  useEffect(() => {
+    const antes = document.activeElement;
+    const rolagem = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    janela.current?.querySelector("button:not([disabled])")?.focus();
+    return () => {
+      document.body.style.overflow = rolagem;
+      antes?.focus?.();
+    };
+  }, []);
+
   useEffect(() => {
     const tecla = (e) => {
       if (e.key === "Escape") mudar(null);
       if (e.key === "ArrowLeft" && indice > 0) mudar(indice - 1);
       if (e.key === "ArrowRight" && indice < fotos.length - 1) mudar(indice + 1);
+      if (e.key === "Tab") {
+        const botoes = [...janela.current.querySelectorAll("button:not([disabled])")];
+        const i = botoes.indexOf(document.activeElement);
+        e.preventDefault();
+        botoes[(i + (e.shiftKey ? -1 : 1) + botoes.length) % botoes.length]?.focus();
+      }
     };
     addEventListener("keydown", tecla);
     return () => removeEventListener("keydown", tecla);
   }, [indice]);
-  return html`<div class="e-ampliada" role="dialog" aria-modal="true" aria-label="Foto ampliada" onClick=${(e) => e.target === e.currentTarget && mudar(null)}>
+  return html`<div ref=${janela} class="e-ampliada" role="dialog" aria-modal="true" aria-label="Foto ampliada" onClick=${(e) => e.target === e.currentTarget && mudar(null)}>
     <img src=${f.url} alt=${f.legenda || ROTULO_ETAPA[f.etapa]} />
     <p>${indice + 1} de ${fotos.length} · ${ROTULO_ETAPA[f.etapa]}${f.legenda ? ` · ${f.legenda}` : ""}</p>
     <div class="acoes">

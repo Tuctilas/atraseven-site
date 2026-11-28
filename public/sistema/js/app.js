@@ -6,7 +6,7 @@
  * técnico inválido → Quem é você?).
  */
 import { html, render, useState, useEffect, useRef } from "./preact.js";
-import { api, eventos, fila, filaFotos, tecnico, avisar } from "./servicos.js";
+import { api, eventos, fila, filaFotos, tecnico, avisar, ativarFilas } from "./servicos.js";
 import { useRota, irPara, Carregando, ErroCarga, Avisos } from "./componentes.js";
 import { TelaAtivar } from "./telas/ativar.js";
 import { TelaQuem } from "./telas/quem.js";
@@ -21,6 +21,13 @@ const AVISO_PERDA = {
   tablet: "Este tablet não está mais autorizado. Peça um novo código ao escritório. O que não foi salvo continua guardado e sobe depois da ativação.",
   escritorio: "Sua sessão expirou. Entre novamente.",
 };
+
+/**
+ * Endereços do escritório (no plural; os do tablet são no singular). Sem
+ * sessão, eles abrem o login, e depois do login o app volta para o mesmo
+ * endereço (um favorito com filtros, por exemplo).
+ */
+const ROTA_ESCRITORIO = /^#\/(entrar|relatorios|clientes|equipamentos|tecnicos|tipos|tablets|usuarios)(\/|\?|$)/;
 
 function App() {
   const rota = useRota();
@@ -39,6 +46,7 @@ function App() {
     try {
       const s = await api.get("/api/sessao");
       papelAtual.current = s.papel;
+      if (s.papel === "tablet") ativarFilas();
       setSessao(s);
     } catch (erro) {
       if (erro.codigo === "sem_sessao") setSessao(null);
@@ -53,7 +61,7 @@ function App() {
       // (as outras apagariam o aviso).
       if (papelAtual.current) {
         setPerdeuSessao(papelAtual.current);
-        if (papelAtual.current === "escritorio") irPara("#/entrar");
+        if (papelAtual.current === "escritorio" && !ROTA_ESCRITORIO.test(location.hash)) irPara("#/entrar");
         papelAtual.current = null;
       }
       setSessao(null);
@@ -85,15 +93,17 @@ function App() {
   const entrou = (s) => {
     setPerdeuSessao(null);
     papelAtual.current = s.papel;
+    // As filas do tablet só trabalham com sessão de tablet.
+    if (s.papel === "tablet") ativarFilas();
     setSessao(s);
   };
 
-  if (sessao === null && location.hash.startsWith("#/entrar")) {
+  if (sessao === null && ROTA_ESCRITORIO.test(location.hash)) {
     return html`<${TelaEntrar}
       aviso=${perdeuSessao === "escritorio" ? AVISO_PERDA.escritorio : null}
       aoEntrar=${(s) => {
         entrou(s);
-        irPara("#/relatorios");
+        if (location.hash.startsWith("#/entrar")) irPara("#/relatorios");
       }}
     />`;
   }
@@ -104,7 +114,6 @@ function App() {
       aoAtivar=${(s) => {
         entrou(s);
         fila.retomar();
-        filaFotos.acordar();
         irPara("#/quem");
       }}
     />`;

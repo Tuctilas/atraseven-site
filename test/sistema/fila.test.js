@@ -171,6 +171,17 @@ describe("fila de salvamento", () => {
     expect(fila.ops(99)).toEqual([]);
   });
 
+  it("403 (sessão que não é de tablet) pausa em vez de descartar", async () => {
+    const { api, fila, eventos } = montar([new ErroApi(403, { erro: "Sem permissão para esta ação." })]);
+    await fila.adicionar(1, patch("/api/relatorios/1", { observacoes: "a" }));
+    expect(fila.pausa).toBe("sem_permissao");
+    expect(fila.pendentes(1)).toBe(1);
+    expect(eventos.map((e) => e.tipo)).toEqual(["pausa"]);
+    await fila.retomar();
+    expect(api.chamadas).toHaveLength(2);
+    expect(fila.pendentes(1)).toBe(0);
+  });
+
   it("sessão perdida pausa sem trocar o técnico", async () => {
     const { api, fila } = montar([new ErroApi(401, { codigo: "sem_sessao" })]);
     await fila.adicionar(1, patch("/api/relatorios/1", { observacoes: "a" }, 3));

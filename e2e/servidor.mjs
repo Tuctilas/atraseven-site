@@ -14,14 +14,25 @@ const rodar = (comando) => {
   if (r.status !== 0) process.exit(r.status ?? 1);
 };
 
-rmSync(ESTADO, { recursive: true, force: true });
+try {
+  rmSync(ESTADO, { recursive: true, force: true });
+} catch (erro) {
+  console.error(`✘ Não deu para apagar ${ESTADO} (${erro.code}). Sobrou um servidor de testes rodando? Encerre o processo na porta 8799 e rode de novo.`);
+  process.exit(1);
+}
 rodar("node build.mjs");
 rodar(`npx wrangler d1 migrations apply atraseven-sistema --local --persist-to ${ESTADO}`);
 rodar("node scripts/semear-local.mjs");
 rodar(`npx wrangler d1 execute atraseven-sistema --local --persist-to ${ESTADO} --file=.wrangler/semente-local.sql`);
 
 const servidor = spawn(`npx wrangler pages dev public --port 8799 --persist-to ${ESTADO}`, { stdio: "inherit", shell: true });
-const parar = () => servidor.kill();
+// Com shell, o processo filho é o cmd.exe: no Windows é preciso encerrar a
+// árvore inteira, senão o workerd fica preso na porta 8799.
+const parar = () => {
+  if (process.platform === "win32") spawnSync(`taskkill /pid ${servidor.pid} /T /F`, { shell: true, stdio: "ignore" });
+  else servidor.kill();
+};
 process.on("SIGINT", parar);
 process.on("SIGTERM", parar);
+process.on("exit", parar);
 servidor.on("exit", (codigo) => process.exit(codigo ?? 0));

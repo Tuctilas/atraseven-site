@@ -16,7 +16,7 @@ async function executar(fazer, aviso, recarregar) {
   } catch (e) {
     avisar(e.message, "erro");
   }
-  recarregar();
+  await recarregar();
 }
 
 export function TelaTecnicos() {
@@ -34,7 +34,7 @@ export function TelaTecnicos() {
   return html`<${Pagina} titulo="Técnicos" acoes=${editando === null && html`<button class="botao botao-principal" onClick=${() => setEditando("novo")}>+ Novo técnico</button>`}>
     <p class="dica">Os técnicos ativos aparecem em "Quem é você?" nos tablets. Desativar não apaga o histórico.</p>
     ${editando !== null &&
-    html`<div class="e-cartao"><${Formulario} campos=${[{ nome: "nome", rotulo: "Nome", obrigatorio: true, max: 80 }]} inicial=${editando === "novo" ? {} : editando} aoSalvar=${salvar} aoCancelar=${() => setEditando(null)} /></div>`}
+    html`<div class="e-cartao"><${Formulario} key=${editando === "novo" ? "novo" : editando.id} campos=${[{ nome: "nome", rotulo: "Nome", obrigatorio: true, max: 80 }]} inicial=${editando === "novo" ? {} : editando} aoSalvar=${salvar} aoCancelar=${() => setEditando(null)} /></div>`}
     ${erro && html`<${ErroCarga} erro=${erro} tentarDeNovo=${recarregar} />`}
     ${carregando && !dados && html`<${Carregando} />`}
     ${dados &&
@@ -116,7 +116,7 @@ export function TelaUsuarios() {
     ${editando &&
     html`<div class="e-cartao">
       <h2 class="e-subtitulo">${editando.modo === "novo" ? "Novo usuário" : `${editando.modo === "nome" ? "Renomear" : "Trocar a senha de"} ${editando.usuario.nome}`}</h2>
-      <${Formulario} campos=${campos} inicial=${editando.modo === "nome" ? editando.usuario : {}} aoSalvar=${salvar} aoCancelar=${() => setEditando(null)} />
+      <${Formulario} key=${`${editando.modo}-${editando.usuario?.id ?? "novo"}`} campos=${campos} inicial=${editando.modo === "nome" ? editando.usuario : {}} aoSalvar=${salvar} aoCancelar=${() => setEditando(null)} />
     </div>`}
     ${erro && html`<${ErroCarga} erro=${erro} tentarDeNovo=${recarregar} />`}
     ${carregando && !dados && html`<${Carregando} />`}

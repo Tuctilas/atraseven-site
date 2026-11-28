@@ -123,9 +123,10 @@ export function criarFilaFotos({ api, armazem, gerarId = () => crypto.randomUUID
         emitir({ tipo: "nao_editavel", relatorioId: r.relatorioId, erro });
       } else if (await armazem.obter(idLocal)) {
         // (Se a foto foi descartada durante o envio, não volta a gravá-la.)
-        // Rede, sessão ou técnico: dá para tentar de novo. Formato, tamanho
-        // ou limite de 60: não adianta, o técnico descarta.
-        const definitivo = !erro.temporario && !["sem_sessao", "tecnico_invalido"].includes(erro.codigo);
+        // Rede, sessão, técnico ou 403 (sessão que não é de tablet): dá para
+        // tentar de novo. Formato, tamanho ou limite de 60: não adianta, o
+        // técnico descarta.
+        const definitivo = !erro.temporario && erro.status !== 403 && !["sem_sessao", "tecnico_invalido"].includes(erro.codigo);
         await armazem.salvar({ ...r, estado: definitivo ? "erro" : "falhou", mensagem: erro.message });
         if (erro.codigo === "tecnico_invalido") {
           tecnicoInvalido = r.tecnicoId;

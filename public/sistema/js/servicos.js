@@ -29,16 +29,27 @@ export const filaFotos = criarFilaFotos({ api, armazem: armazemIndexedDb() });
 /** Novo id_local para uma criação (relatório, peça, hora, foto). */
 export const novoIdLocal = () => crypto.randomUUID();
 
-// Voltou a conexão ou o app voltou para a frente: tenta o que ficou pendente.
+// As filas só trabalham com sessão de TABLET (app.js chama ativarFilas).
+// Com sessão de escritório no mesmo aparelho, as rotas do tablet dariam 403:
+// a fila guardada fica parada até o tablet ser ativado de novo.
+let filasAtivas = false;
 const acordarTudo = () => {
+  if (!filasAtivas) return;
   fila.acordar();
   filaFotos.acordar();
 };
+
+/** Liga as filas (sessão de tablet) e já tenta o que ficou pendente. */
+export function ativarFilas() {
+  filasAtivas = true;
+  acordarTudo();
+}
+
+// Voltou a conexão ou o app voltou para a frente: tenta o que ficou pendente.
 addEventListener("online", acordarTudo);
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "visible") acordarTudo();
 });
-acordarTudo();
 
 // Toque ou tecla adia o fim dos 10 minutos do técnico; a cada 30 s confere.
 for (const tipo of ["pointerdown", "keydown"]) document.addEventListener(tipo, () => tecnico.tocar(), { passive: true });

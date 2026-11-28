@@ -3,7 +3,7 @@
  * erro com "Tentar de novo", avisos (toasts), indicador de salvamento,
  * escolha em botões, e os hooks de rota e de carga de dados.
  */
-import { html, useState, useEffect, useCallback } from "./preact.js";
+import { html, useState, useEffect, useCallback, useRef } from "./preact.js";
 import { lerRota } from "./rotas.js";
 import { eventos, fila, filaFotos } from "./servicos.js";
 
@@ -22,6 +22,9 @@ export const irPara = (hash) => {
   location.hash = hash;
 };
 
+/** Vai para o endereço; se já está nele (ex.: "Filtrar" sem mudar nada), só recarrega. */
+export const irOuRecarregar = (hash, recarregar) => (location.hash === hash ? recarregar() : irPara(hash));
+
 /** Mensagem de erro da API para mostrar no formulário (com o motivo de cada campo, se houver). */
 export const textoErro = (e) => (e.campos ? Object.entries(e.campos).map(([c, m]) => `${c}: ${m}`).join("; ") : e.message);
 
@@ -31,12 +34,17 @@ export const textoErro = (e) => (e.campos ? Object.entries(e.campos).map(([c, m]
  */
 export function useCarga(carregar, deps) {
   const [estado, setEstado] = useState({ dados: null, erro: null, carregando: true });
+  // Só a carga mais recente vale: uma resposta atrasada (página ou filtro
+  // anterior) não sobrescreve a atual.
+  const ultima = useRef(0);
   const recarregar = useCallback(async () => {
+    const n = ++ultima.current;
     setEstado((e) => ({ ...e, erro: null, carregando: true }));
     try {
-      setEstado({ dados: await carregar(), erro: null, carregando: false });
+      const dados = await carregar();
+      if (n === ultima.current) setEstado({ dados, erro: null, carregando: false });
     } catch (erro) {
-      setEstado((e) => ({ ...e, erro, carregando: false }));
+      if (n === ultima.current) setEstado((e) => ({ ...e, erro, carregando: false }));
     }
   }, deps);
   useEffect(() => {

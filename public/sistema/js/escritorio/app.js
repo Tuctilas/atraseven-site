@@ -2,8 +2,8 @@
  * escritorio/app.js | O app do escritório (PC): menu lateral com a contagem
  * de relatórios enviados ainda não vistos, e a tela de cada rota.
  */
-import { html, useState, useEffect } from "../preact.js";
-import { api, eventos } from "../servicos.js";
+import { html, useState, useEffect, useRef } from "../preact.js";
+import { api, eventos, avisar } from "../servicos.js";
 import { useRota } from "../componentes.js";
 import { lerRotaEscritorio } from "./rotas.js";
 import { TelaRelatorios } from "./relatorios.js";
@@ -52,28 +52,44 @@ function tela(rota) {
 export function AppEscritorio({ sessao, aoSair }) {
   const rota = useRota(lerRotaEscritorio);
   const [naoVistos, setNaoVistos] = useState(0);
+  const ultimaContagem = useRef(0);
 
-  // Conta a cada troca de tela, a cada minuto e quando um relatório é aberto (evento "contagem").
+  // Conta a cada troca de tela e quando um relatório é aberto (evento
+  // "contagem"). De minuto em minuto, só com a aba visível e alguém mexendo
+  // nos últimos 15 min: cada consulta renova a sessão, e um PC esquecido
+  // aberto precisa deixar ela expirar (8 h sem uso).
   useEffect(() => {
-    const contar = () =>
+    const contar = () => {
+      const n = ++ultimaContagem.current;
       api.get("/api/relatorios/contagem").then(
-        (d) => setNaoVistos(d.nao_vistos),
+        (d) => n === ultimaContagem.current && setNaoVistos(d.nao_vistos), // resposta atrasada não sobrescreve
         () => {}
       );
+    };
+    let ultimoUso = Date.now();
+    const usou = () => {
+      ultimoUso = Date.now();
+    };
+    const tique = () => {
+      if (document.visibilityState === "visible" && Date.now() - ultimoUso < 15 * 60 * 1000) contar();
+    };
     contar();
-    const intervalo = setInterval(contar, 60 * 1000);
+    const intervalo = setInterval(tique, 60 * 1000);
     eventos.addEventListener("contagem", contar);
+    for (const tipo of ["pointerdown", "keydown"]) document.addEventListener(tipo, usou, { passive: true });
     return () => {
       clearInterval(intervalo);
       eventos.removeEventListener("contagem", contar);
+      for (const tipo of ["pointerdown", "keydown"]) document.removeEventListener(tipo, usou);
     };
   }, [location.hash]);
 
   async function sair() {
     try {
       await api.post("/api/escritorio/logout");
-    } catch {
-      // Mesmo sem resposta, a tela volta para o login; o cookie expira sozinho.
+    } catch (e) {
+      // Sem resposta, a sessão continua valendo no servidor: não finge que saiu.
+      if (e.codigo !== "sem_sessao") return avisar(`Não foi possível sair agora: ${e.message}`, "erro");
     }
     aoSair();
   }
