@@ -23,7 +23,7 @@ export function TelaEntrar({ aoEntrar, aviso = null }) {
     }
   }
 
-  return html`<main class="tela tela-estreita">
+  return html`<main class="tela tela-estreita e-entrada">
     <div class="marca"><img src="/favicon.svg" alt="" width="56" height="56" /><span>ATRA <b>SEVEN</b></span></div>
     <h1 class="titulo-tela">Escritório</h1>
     ${aviso && html`<p class="alerta" role="alert">${aviso}</p>`}

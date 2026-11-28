@@ -11,7 +11,7 @@
 
 /* ── Menu ─────────────────────────────────────────────────── */
 .e-menu {
-  position: sticky; top: 0; height: 100vh; display: flex; flex-direction: column; gap: 2px;
+  position: sticky; top: 0; z-index: 2; height: 100vh; display: flex; flex-direction: column; gap: 2px;
   padding: 16px 12px; background: var(--superficie); border-right: 1px solid var(--borda);
 }
 .e-marca { font-size: 26px; margin: 0 6px 18px; }
@@ -25,8 +25,22 @@
 .e-menu-rodape .botao-link { min-height: 32px; text-align: left; }
 
 /* ── Páginas ──────────────────────────────────────────────── */
-.e-conteudo { padding: 24px 32px 64px; min-width: 0; }
-.e-pagina { max-width: 1200px; }
+/* A página acompanha a largura da tela (até 1600 px, centralizada), e
+   formulários e cartões ficam com largura de leitura confortável. */
+.e-conteudo { position: relative; isolation: isolate; padding: 24px clamp(16px, 3vw, 48px) 64px; min-width: 0; }
+.e-pagina { max-width: 1600px; margin: 0 auto; }
+.e-pagina > .e-cartao, .e-form { max-width: 760px; }
+
+/* Logo da empresa no fundo, como marca-d'água: o símbolo (A verde com a
+   engrenagem cinza) bem apagado, atrás do conteúdo. Fica fixo no canto de
+   baixo (não rola com a página), sai um pouco da tela e não recebe clique. */
+.e-conteudo::before, .e-entrada::before {
+  content: ""; position: fixed; z-index: -1; pointer-events: none;
+  right: -3vw; bottom: -5vh; width: min(48vw, 760px); aspect-ratio: 1189 / 1095;
+  background: url(../icones/logo-marca.svg) center / contain no-repeat;
+  opacity: 0.07;
+}
+.e-entrada { position: relative; isolation: isolate; }
 .e-topo { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; margin-bottom: 16px; }
 .e-titulo { flex: 1; margin: 0; font: 40px/1.05 var(--font-display); letter-spacing: 0.02em; }
 .e-voltar { width: 100%; color: var(--texto-2); text-decoration: none; font: 600 16px var(--font-cond); }
@@ -102,11 +116,19 @@
 
 @media (max-width: 800px) {
   .e-app { grid-template-columns: 1fr; }
-  .e-menu { position: static; height: auto; flex-direction: row; flex-wrap: wrap; }
-  .e-marca, .e-menu-rodape { display: none; }
+  .e-menu { position: static; height: auto; flex-direction: row; flex-wrap: wrap; align-items: center; }
+  .e-marca { display: none; }
+  /* Usuário e "Sair" continuam acessíveis: vão para o fim da barra. */
+  .e-menu-rodape { margin: 0 0 0 auto; flex-direction: row; align-items: center; gap: 12px; padding: 4px 8px; }
   .e-conteudo { padding: 16px; }
   .e-colunas { grid-template-columns: 1fr; }
   .e-filtro-busca { grid-column: auto; }
+  .e-conteudo::before, .e-entrada::before { width: 80vw; right: -12vw; bottom: -3vh; }
+  .e-tabela { display: block; overflow-x: auto; }
+  /* Os botões da linha descem um embaixo do outro em vez de espremer a
+     primeira coluna (o nome ficava uma palavra por linha). */
+  .e-acoes-linha { white-space: normal; }
+  .e-acoes-linha .botao { margin: 2px 0 2px 6px; }
 }
 
 /* ── Impressão / PDF (Imprimir no relatório) ──────────────── */
@@ -115,6 +137,7 @@
   body { font-size: 11pt; }
   .e-app { display: block; font-size: 11pt; }
   .nao-imprimir, .avisos, .e-ampliada { display: none !important; }
+  .e-conteudo::before { display: none; }
   .so-impressao { display: flex; }
   /* A marca vem antes do título no papel. */
   .e-pagina { display: flex; flex-direction: column; }
