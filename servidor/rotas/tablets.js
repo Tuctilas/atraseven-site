@@ -5,10 +5,11 @@
  */
 import { json, lerJson, ErroHttp, agoraIso, daquiA, ipDe } from "../http.js";
 import { texto, idDaRota } from "../validar.js";
+import { PERMISSOES_TABLET, permissoesDaLinha, alteracoesDePermissao } from "../permissoes-tablet.js";
 import { gerarCodigo6, sha256Hex } from "../cripto.js";
 import { criarSessao, cookieSessao } from "../sessao.js";
 import { registrarTentativa } from "../limites.js";
-import { primeiroOu404 } from "../db.js";
+import { primeiroOu404, stmtAtualizar } from "../db.js";
 
 const DEZ_MIN = 10 * 60 * 1000;
 const UMA_HORA = 60 * 60 * 1000;
@@ -65,10 +66,26 @@ export function registrar(add) {
   });
 
   add("GET", "/api/tablets", ["admin"], async ({ env }) => {
+    const colunas = PERMISSOES_TABLET.map((p) => p.coluna).join(", ");
     const { results } = await env.DB.prepare(
-      "SELECT id, nome, criado_em, ultimo_uso_em, revogado_em FROM tablets ORDER BY revogado_em IS NOT NULL, nome, id"
+      `SELECT id, nome, criado_em, ultimo_uso_em, revogado_em, ${colunas} FROM tablets ORDER BY revogado_em IS NOT NULL, nome, id`
     ).all();
-    return json(results);
+    return json(
+      results.map((t) => ({ id: t.id, nome: t.nome, criado_em: t.criado_em, ultimo_uso_em: t.ultimo_uso_em, revogado_em: t.revogado_em, permissoes: permissoesDaLinha(t) }))
+    );
+  });
+
+  add("PATCH", "/api/tablets/:id", ["admin"], async ({ request, env, params }) => {
+    const id = idDaRota(params.id);
+    const valores = alteracoesDePermissao(await lerJson(request));
+    const mudou = await stmtAtualizar(env, "tablets", id, valores, "revogado_em IS NULL").run();
+    if (mudou.meta.changes !== 1) {
+      await primeiroOu404(env, "SELECT id FROM tablets WHERE id = ?", [id], "Tablet não encontrado.");
+      throw new ErroHttp(409, "Este tablet foi revogado.", { codigo: "tablet_revogado" });
+    }
+    const colunas = PERMISSOES_TABLET.map((p) => p.coluna).join(", ");
+    const t = await env.DB.prepare(`SELECT id, nome, ${colunas} FROM tablets WHERE id = ?`).bind(id).first();
+    return json({ id: t.id, nome: t.nome, permissoes: permissoesDaLinha(t) });
   });
 
   add("POST", "/api/tablets/:id/revogar", ["admin"], async ({ env, params }) => {

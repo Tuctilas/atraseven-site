@@ -97,18 +97,39 @@ em JSON salvo indicação.
 | `POST /api/escritorio/login` | público | `{ email, senha, manter? }` (`manter: true`: 30 dias) | `200 { papel: "escritorio", nome, admin }` + cookie · `401` · `429` |
 | `POST /api/escritorio/logout` | E | — | `{ ok: true }` e apaga o cookie |
 | `POST /api/tablets/ativar` | público | `{ codigo }` (6 dígitos) | `201 { papel: "tablet", nome }` + cookie · `400` · `429` |
-| `GET /api/sessao` | E, T | — | escritório: `{ papel: "escritorio", nome, admin }` (`admin`: `true` ou `false`); tablet: `{ papel: "tablet", nome }` |
+| `GET /api/sessao` | E, T | — | escritório: `{ papel: "escritorio", nome, admin }` (`admin`: `true` ou `false`); tablet: `{ papel: "tablet", nome, permissoes }` (`permissoes`: `{ cadastrar_clientes, cadastrar_equipamentos, ver_historico }`, todos `true` ou `false`) |
 
 ### Tablets e usuários (só admin)
 
 | Rota | Corpo | Resposta |
 |---|---|---|
 | `POST /api/tablets/codigo` | `{ nome }` (nome que o tablet vai ter) | `201 { codigo, expira_em }` (10 min, uso único) |
-| `GET /api/tablets` | — | `[{ id, nome, criado_em, ultimo_uso_em, revogado_em }]` |
+| `GET /api/tablets` | — | `[{ id, nome, criado_em, ultimo_uso_em, revogado_em, permissoes }]` |
+| `PATCH /api/tablets/:id` | `{ cadastrar_clientes?, cadastrar_equipamentos?, ver_historico? }` (só booleanos, parcial) | `{ id, nome, permissoes }` · `400` (corpo vazio, chave desconhecida ou valor que não é booleano) · `404` · `409 tablet_revogado` |
 | `POST /api/tablets/:id/revogar` | — | `{ ok: true }` |
 | `GET /api/usuarios` | — | `[{ id, nome, email, ativo, papel }]` (`papel`: `admin` ou `equipe`) |
 | `POST /api/usuarios` | `{ nome, email, senha }` (senha ≥ 10) | `201` usuário (nasce `equipe`) · `409 email_em_uso` |
 | `PATCH /api/usuarios/:id` | `{ nome?, senha?, ativo?, papel? }` (`papel`: `admin` ou `equipe`) | usuário · `409 proprio_usuario` (desativar a si mesmo ou tirar o próprio admin) · `409 ultimo_admin`. Trocar senha ou desativar derruba as outras sessões dele |
+
+### Permissões do tablet
+
+O admin liga e desliga, por tablet, três permissões (padrão: tudo liberado), na
+tela Tablets. O servidor lê a permissão a cada requisição: vale na hora, sem
+ativar o tablet de novo. Sessão do escritório não é afetada.
+
+| Chave | Barra quando desligada |
+|---|---|
+| `cadastrar_clientes` | `POST /api/clientes` |
+| `cadastrar_equipamentos` | `POST /api/equipamentos` |
+| `ver_historico` | `GET /api/equipamentos/:id/historico` e `GET /api/relatorios/:id` de relatório que não está em andamento |
+
+- Sem a permissão, o tablet recebe `403` com `codigo: "sem_permissao"` e a
+  mensagem em português, por exemplo "Este tablet não pode cadastrar clientes.
+  Peça ao escritório.".
+- `GET /api/relatorios` para tablet sem `ver_historico` devolve só relatórios
+  em andamento (o filtro entra junto dos que vierem na query; `?status=enviado`
+  dá lista vazia).
+- `PATCH` de cliente e de equipamento é só do escritório; o tablet recebe `403`.
 
 ### Cadastros
 
@@ -119,13 +140,13 @@ em JSON salvo indicação.
 | `PATCH /api/tecnicos/:id` | A | `{ nome?, ativo? }` | técnico |
 | `GET /api/clientes` | E, T | `?q=` (nome, CNPJ ou cidade) `&pagina=` | `{ clientes: [cliente], total, pagina, por_pagina: 50 }` |
 | `GET /api/clientes/:id` | E, T | — | cliente |
-| `POST /api/clientes` | E, T | `{ nome, cnpj?, cidade?, contato? }` | `201` cliente |
-| `PATCH /api/clientes/:id` | E, T | os mesmos, parciais | cliente |
+| `POST /api/clientes` | E, T (permissão `cadastrar_clientes`) | `{ nome, cnpj?, cidade?, contato? }` | `201` cliente |
+| `PATCH /api/clientes/:id` | E | os mesmos, parciais | cliente |
 | `GET /api/equipamentos` | E, T | `?cliente_id=` (obrigatório) | `[equipamento]` |
 | `GET /api/equipamentos/:id` | E, T | — | equipamento |
-| `GET /api/equipamentos/:id/historico` | E, T | — | `[{ id, numero_os, status, defeito_relatado, criado_em, enviado_em }]`, do mais novo |
-| `POST /api/equipamentos` | E, T | `{ cliente_id, tipo_id, fabricante?, modelo?, numero_serie?, tag?, observacoes? }` | `201` equipamento |
-| `PATCH /api/equipamentos/:id` | E, T | os mesmos menos `cliente_id`, parciais | equipamento |
+| `GET /api/equipamentos/:id/historico` | E, T (permissão `ver_historico`) | — | `[{ id, numero_os, status, defeito_relatado, criado_em, enviado_em }]`, do mais novo |
+| `POST /api/equipamentos` | E, T (permissão `cadastrar_equipamentos`) | `{ cliente_id, tipo_id, fabricante?, modelo?, numero_serie?, tag?, observacoes? }` | `201` equipamento |
+| `PATCH /api/equipamentos/:id` | E | os mesmos menos `cliente_id`, parciais | equipamento |
 | `GET /api/tipos` | E, T | — | `[{ id, nome, ativo, criado_em }]` (o tablet só recebe os ativos) |
 | `GET /api/tipos/:id` | A | — | tipo + `itens: [item de checklist]` |
 | `POST /api/tipos` | A | `{ nome }` | `201` tipo · `409 nome_em_uso` |

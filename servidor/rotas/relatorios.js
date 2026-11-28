@@ -5,6 +5,7 @@
 import { json, lerJson, agoraIso } from "../http.js";
 import { texto, textos, numero, opcao, dataIso, idDaRota, erroCampo, idLocal, pagina } from "../validar.js";
 import { stmtAtualizar, padraoLike, jaGravado } from "../db.js";
+import { exigirPermissao } from "../permissoes-tablet.js";
 import { relatorioEditavel, relatorioCompleto, tocar } from "../relatorio-base.js";
 
 const STATUS = ["em_andamento", "enviado", "recebido", "orcado"];
@@ -34,7 +35,7 @@ function diaSeguinte(dia) {
 
 const idDaQuery = (p, campo) => numero({ [campo]: Number(p[campo]) }, campo, { inteiro: true, min: 1 });
 
-function filtros(url) {
+function filtros(url, sessao) {
   const p = Object.fromEntries(url.searchParams);
   const where = [];
   const params = [];
@@ -68,6 +69,8 @@ function filtros(url) {
     where.push(`(${COLUNAS_BUSCA.map((col) => `${col} LIKE ? ESCAPE '\\'`).join(" OR ")})`);
     params.push(...COLUNAS_BUSCA.map(() => padrao));
   }
+  // Tablet sem permissão de histórico só enxerga o que está em andamento.
+  if (sessao.tipo === "tablet" && !sessao.permissoes.ver_historico) where.push("r.status = 'em_andamento'");
   return { where: where.length ? ` WHERE ${where.join(" AND ")}` : "", params };
 }
 
@@ -78,8 +81,8 @@ export function registrar(add) {
     return json({ nao_vistos: r.n });
   });
 
-  add("GET", "/api/relatorios", ["escritorio", "tablet"], async ({ env, url }) => {
-    const { where, params } = filtros(url);
+  add("GET", "/api/relatorios", ["escritorio", "tablet"], async ({ env, url, sessao }) => {
+    const { where, params } = filtros(url, sessao);
     const p = pagina(url);
     const [lista, total] = await env.DB.batch([
       env.DB.prepare(`${SELECT_LISTA} ${FROM_LISTA}${where} ORDER BY r.atualizado_em DESC, r.id DESC LIMIT ? OFFSET ?`)
@@ -137,6 +140,7 @@ export function registrar(add) {
   add("GET", "/api/relatorios/:id", ["escritorio", "tablet"], async ({ env, params, sessao }) => {
     const id = idDaRota(params.id);
     const r = await relatorioCompleto(env, id);
+    if (r.status !== "em_andamento") exigirPermissao(sessao, "ver_historico");
     if (sessao.tipo === "escritorio" && r.status !== "em_andamento" && !r.visto_escritorio_em) {
       r.visto_escritorio_em = agoraIso();
       await env.DB.prepare("UPDATE relatorios SET visto_escritorio_em = ? WHERE id = ? AND visto_escritorio_em IS NULL")

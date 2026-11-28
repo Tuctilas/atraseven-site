@@ -49,6 +49,40 @@ export function TelaTecnicos() {
   <//>`;
 }
 
+/** Três caixas de marcar que salvam na hora; se der erro, a caixa volta ao valor anterior. */
+const PERMISSOES = [
+  ["cadastrar_clientes", "Cadastrar clientes"],
+  ["cadastrar_equipamentos", "Cadastrar equipamentos"],
+  ["ver_historico", "Ver histórico"],
+];
+
+function PermissoesDoTablet({ tablet, aoSalvar }) {
+  const [valores, setValores] = useState(tablet.permissoes);
+  const [salvando, setSalvando] = useState(false);
+
+  async function mudar(chave, valor) {
+    const anterior = valores;
+    setValores({ ...valores, [chave]: valor });
+    setSalvando(true);
+    try {
+      const r = await api.patch(`/api/tablets/${tablet.id}`, { [chave]: valor });
+      setValores(r.permissoes);
+      avisar("Salvo.", "ok");
+      aoSalvar?.();
+    } catch (e) {
+      setValores(anterior);
+      avisar(e.message, "erro");
+    }
+    setSalvando(false);
+  }
+
+  return html`<div class="e-permissoes">${PERMISSOES.map(
+    ([chave, rotulo]) => html`<label key=${chave} class="e-permissao">
+      <input type="checkbox" checked=${valores[chave]} disabled=${salvando} onChange=${(e) => mudar(chave, e.currentTarget.checked)} /> ${rotulo}
+    </label>`
+  )}</div>`;
+}
+
 export function TelaTablets() {
   const { dados, erro, carregando, recarregar } = useCarga(() => api.get("/api/tablets"), []);
   const [autorizando, setAutorizando] = useState(false);
@@ -81,13 +115,15 @@ export function TelaTablets() {
     ${dados && dados.length === 0 && html`<p class="vazio">Nenhum tablet autorizado.</p>`}
     ${dados &&
     dados.length > 0 &&
-    html`<table class="e-tabela"><thead><tr><th>Tablet</th><th>Autorizado em</th><th>Último uso</th><th>Situação</th><th></th></tr></thead>
+    html`<table class="e-tabela"><thead><tr><th>Tablet</th><th>Autorizado em</th><th>Último uso</th><th>Situação</th><th>O que pode fazer</th><th></th></tr></thead>
       <tbody>${dados.map(
         (t) => html`<tr key=${t.id} class=${t.revogado_em ? "e-inativo" : ""}><td>${t.nome}</td><td>${dataHora(t.criado_em)}</td>
           <td title=${t.ultimo_uso_em ? dataHora(t.ultimo_uso_em) : ""}>${t.ultimo_uso_em ? haQuanto(t.ultimo_uso_em) : "—"}</td>
           <td>${t.revogado_em ? `Revogado em ${dataHora(t.revogado_em)}` : "Ativo"}</td>
+          <td>${t.revogado_em ? "—" : html`<${PermissoesDoTablet} tablet=${t} />`}</td>
           <td class="e-acoes-linha">${!t.revogado_em && html`<button class="botao botao-pequeno perigo" onClick=${() => revogar(t)}>Revogar</button>`}</td></tr>`
       )}</tbody></table>`}
+    ${dados && dados.length > 0 && html`<p class="dica">Desmarque o que o tablet não deve fazer. Vale na hora, sem precisar ativar o tablet de novo.</p>`}
   <//>`;
 }
 

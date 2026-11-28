@@ -1,9 +1,11 @@
 /**
- * rotas/clientes.js | Clientes da ATRA SEVEN. Escritório e tablet
- * cadastram e editam (o galpão abre relatórios de clientes novos).
+ * rotas/clientes.js | Clientes da ATRA SEVEN. O escritório
+ * cadastra e edita; o tablet só cadastra, se o admin deixar (o galpão abre
+ * relatórios de clientes novos).
  */
 import { json, lerJson, agoraIso } from "../http.js";
 import { textos, idDaRota, exigirAlgo, pagina } from "../validar.js";
+import { exigirPermissao } from "../permissoes-tablet.js";
 import { stmtAtualizar, primeiroOu404, padraoLike } from "../db.js";
 
 const CAMPOS = "id, nome, cnpj, cidade, contato, criado_em, atualizado_em";
@@ -34,7 +36,8 @@ export function registrar(add) {
 
   add("GET", "/api/clientes/:id", ["escritorio", "tablet"], async ({ env, params }) => json(await buscar(env, idDaRota(params.id))));
 
-  add("POST", "/api/clientes", ["escritorio", "tablet"], async ({ request, env }) => {
+  add("POST", "/api/clientes", ["escritorio", "tablet"], async ({ request, env, sessao }) => {
+    exigirPermissao(sessao, "cadastrar_clientes");
     const v = textos(await lerJson(request), REGRAS);
     const agora = agoraIso();
     const novo = await env.DB.prepare(
@@ -43,7 +46,7 @@ export function registrar(add) {
     return json(novo, 201);
   });
 
-  add("PATCH", "/api/clientes/:id", ["escritorio", "tablet"], async ({ request, env, params }) => {
+  add("PATCH", "/api/clientes/:id", ["escritorio"], async ({ request, env, params }) => {
     const id = idDaRota(params.id);
     await buscar(env, id);
     const valores = exigirAlgo(textos(await lerJson(request), REGRAS, { parcial: true }));

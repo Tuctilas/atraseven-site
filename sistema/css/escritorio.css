@@ -198,3 +198,7 @@
   .e-nao-visto td { background: none; }
   .e-status, .e-estado, .e-status-enviado, .e-estado-atencao { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
 }
+
+/* Tela Tablets: caixas de marcar do que cada tablet pode fazer */
+.e-permissoes { display: flex; flex-direction: column; gap: 6px; }
+.e-permissao { display: flex; align-items: center; gap: 8px; white-space: nowrap; }

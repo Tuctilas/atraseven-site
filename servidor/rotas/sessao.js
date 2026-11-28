@@ -59,7 +59,7 @@ export function registrar(add) {
   add("GET", "/api/sessao", ["escritorio", "tablet"], async ({ sessao }) =>
     json(
       sessao.tipo === "tablet"
-        ? { papel: "tablet", nome: sessao.nome }
+        ? { papel: "tablet", nome: sessao.nome, permissoes: sessao.permissoes }
         : { papel: "escritorio", nome: sessao.nome, admin: sessao.papeis.includes("admin") }
     )
   );

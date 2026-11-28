@@ -44,7 +44,7 @@ describe("clientes", () => {
     expect(r.dados).toMatchObject({ nome: "Alfa", cidade: "Itabira", contato: "Pedro (31) 9999-0000" });
     expect((await chamar("GET", `/api/clientes/${c.id}`, { cookie: tablet, tecnico })).dados.contato).toBe("Pedro (31) 9999-0000");
     expect((await chamar("GET", "/api/clientes/999", { cookie: tablet, tecnico })).status).toBe(404);
-    expect((await chamar("PATCH", `/api/clientes/${c.id}`, { corpo: {}, cookie: tablet, tecnico })).status).toBe(400);
+    expect((await chamar("PATCH", `/api/clientes/${c.id}`, { corpo: {}, cookie: escritorio })).status).toBe(400);
   });
 });
 
@@ -78,7 +78,7 @@ describe("equipamentos", () => {
     const t2 = await criarTipo("T2");
     const { dados: c } = await chamar("POST", "/api/clientes", { corpo: { nome: "Alfa" }, cookie: tablet, tecnico });
     const { dados: e } = await chamar("POST", "/api/equipamentos", { corpo: { cliente_id: c.id, tipo_id: t1 }, cookie: tablet, tecnico });
-    const r = await chamar("PATCH", `/api/equipamentos/${e.id}`, { corpo: { tipo_id: t2, tag: "TR-9" }, cookie: tablet, tecnico });
+    const r = await chamar("PATCH", `/api/equipamentos/${e.id}`, { corpo: { tipo_id: t2, tag: "TR-9" }, cookie: escritorio });
     expect(r.dados).toMatchObject({ tipo_nome: "T2", tag: "TR-9" });
     expect((await chamar("GET", "/api/equipamentos/999", { cookie: tablet, tecnico })).status).toBe(404);
   });

@@ -4,6 +4,7 @@
  */
 import { json, lerJson, agoraIso } from "../http.js";
 import { textos, numero, presente, idDaRota, erroCampo, exigirAlgo } from "../validar.js";
+import { exigirPermissao } from "../permissoes-tablet.js";
 import { stmtAtualizar, primeiroOu404 } from "../db.js";
 
 const REGRAS = {
@@ -42,7 +43,8 @@ export function registrar(add) {
 
   add("GET", "/api/equipamentos/:id", ["escritorio", "tablet"], async ({ env, params }) => json(await buscar(env, idDaRota(params.id))));
 
-  add("GET", "/api/equipamentos/:id/historico", ["escritorio", "tablet"], async ({ env, params }) => {
+  add("GET", "/api/equipamentos/:id/historico", ["escritorio", "tablet"], async ({ env, params, sessao }) => {
+    exigirPermissao(sessao, "ver_historico");
     const id = idDaRota(params.id);
     await buscar(env, id);
     const { results } = await env.DB.prepare(
@@ -52,7 +54,8 @@ export function registrar(add) {
     return json(results);
   });
 
-  add("POST", "/api/equipamentos", ["escritorio", "tablet"], async ({ request, env }) => {
+  add("POST", "/api/equipamentos", ["escritorio", "tablet"], async ({ request, env, sessao }) => {
+    exigirPermissao(sessao, "cadastrar_equipamentos");
     const dados = await lerJson(request);
     const clienteId = numero(dados, "cliente_id", { obrigatorio: true, inteiro: true, min: 1 });
     const cliente = await env.DB.prepare("SELECT id FROM clientes WHERE id = ?").bind(clienteId).first();
@@ -67,7 +70,7 @@ export function registrar(add) {
     return json(await buscar(env, novo.id), 201);
   });
 
-  add("PATCH", "/api/equipamentos/:id", ["escritorio", "tablet"], async ({ request, env, params }) => {
+  add("PATCH", "/api/equipamentos/:id", ["escritorio"], async ({ request, env, params }) => {
     const id = idDaRota(params.id);
     await buscar(env, id);
     const dados = await lerJson(request);

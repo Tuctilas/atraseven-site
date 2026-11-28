@@ -39,7 +39,11 @@ describe("ativação", () => {
     expect(dados).toEqual({ papel: "tablet", nome: "Tablet Galpão" });
     expect(res.headers.get("Set-Cookie")).toContain("Max-Age=31536000");
     const sessao = await chamar("GET", "/api/sessao", { cookie: cookieDe(res) });
-    expect(sessao.dados).toEqual({ papel: "tablet", nome: "Tablet Galpão" });
+    expect(sessao.dados).toEqual({
+      papel: "tablet",
+      nome: "Tablet Galpão",
+      permissoes: { cadastrar_clientes: true, cadastrar_equipamentos: true, ver_historico: true },
+    });
   });
 
   it("o código só serve uma vez", async () => {

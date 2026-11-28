@@ -5,6 +5,7 @@
  */
 import { gerarToken, sha256Hex } from "./cripto.js";
 import { agoraIso, daquiA } from "./http.js";
+import { permissoesDaLinha } from "./permissoes-tablet.js";
 
 export const NOME_COOKIE = "atra_sessao";
 const HORA_MS = 60 * 60 * 1000;
@@ -68,7 +69,7 @@ export async function carregarSessao(env, request) {
   const dono =
     sessao.tipo === "escritorio"
       ? await env.DB.prepare("SELECT nome, papel FROM usuarios_escritorio WHERE id = ? AND ativo = 1").bind(sessao.ref_id).first()
-      : await env.DB.prepare("SELECT nome FROM tablets WHERE id = ? AND revogado_em IS NULL").bind(sessao.ref_id).first();
+      : await env.DB.prepare("SELECT nome, pode_cadastrar_clientes, pode_cadastrar_equipamentos, pode_ver_historico FROM tablets WHERE id = ? AND revogado_em IS NULL").bind(sessao.ref_id).first();
   if (!dono) return null;
 
   const renovacoes = [
@@ -79,8 +80,10 @@ export async function carregarSessao(env, request) {
   }
   await env.DB.batch(renovacoes);
 
-  // O papel é lido a cada requisição: rebaixar alguém vale na hora.
-  return { id: sessao.id, tipo: sessao.tipo, refId: sessao.ref_id, nome: dono.nome, papeis: papeisDe(sessao.tipo, dono.papel), lembrar: sessao.lembrar === 1, token };
+  // O papel (e as permissões do tablet) são lidos a cada requisição: mudar vale na hora.
+  const resultado = { id: sessao.id, tipo: sessao.tipo, refId: sessao.ref_id, nome: dono.nome, papeis: papeisDe(sessao.tipo, dono.papel), lembrar: sessao.lembrar === 1, token };
+  if (sessao.tipo === "tablet") resultado.permissoes = permissoesDaLinha(dono);
+  return resultado;
 }
 
 export async function encerrarSessao(env, sessaoId) {

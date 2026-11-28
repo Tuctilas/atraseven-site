@@ -14,6 +14,7 @@ import { TelaInicio } from "./telas/inicio.js";
 import { TelaNovo } from "./telas/novo.js";
 import { TelaRelatorio } from "./telas/relatorio.js";
 import { TelaHistorico } from "./telas/historico.js";
+import { definirPermissoes } from "./permissoes.js";
 import { TelaEntrar } from "./escritorio/entrar.js";
 import { AppEscritorio } from "./escritorio/app.js";
 
@@ -46,7 +47,10 @@ function App() {
     try {
       const s = await api.get("/api/sessao");
       papelAtual.current = s.papel;
-      if (s.papel === "tablet") ativarFilas();
+      if (s.papel === "tablet") {
+        definirPermissoes(s.permissoes);
+        ativarFilas();
+      }
       setSessao(s);
     } catch (erro) {
       if (erro.codigo === "sem_sessao") setSessao(null);
@@ -94,7 +98,10 @@ function App() {
     setPerdeuSessao(null);
     papelAtual.current = s.papel;
     // As filas do tablet só trabalham com sessão de tablet.
-    if (s.papel === "tablet") ativarFilas();
+    if (s.papel === "tablet") {
+      definirPermissoes(s.permissoes);
+      ativarFilas();
+    }
     setSessao(s);
   };
 

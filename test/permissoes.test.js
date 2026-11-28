@@ -19,6 +19,7 @@ const ROTAS = [
   ["GET", "/api/tablets", A],
   // 999: revogar o id 1 derrubaria o próprio tablet do teste.
   ["POST", "/api/tablets/999/revogar", A],
+  ["PATCH", "/api/tablets/999", A],
   ["GET", "/api/usuarios", A],
   ["POST", "/api/usuarios", A],
   ["PATCH", "/api/usuarios/1", A],
@@ -27,8 +28,9 @@ const ROTAS = [
   ["PATCH", "/api/tecnicos/1", A],
   ["GET", "/api/clientes", ET],
   ["POST", "/api/clientes", ET],
-  ["PATCH", "/api/clientes/1", ET],
+  ["PATCH", "/api/clientes/1", E],
   ["GET", "/api/equipamentos/1", ET],
+  ["PATCH", "/api/equipamentos/1", E],
   ["POST", "/api/equipamentos", ET],
   ["GET", "/api/equipamentos/1/historico", ET],
   ["GET", "/api/tipos", ET],

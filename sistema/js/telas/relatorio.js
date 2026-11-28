@@ -8,6 +8,7 @@
 import { html, useState, useEffect, useRef } from "../preact.js";
 import { api, fila, filaFotos, avisar } from "../servicos.js";
 import { dataHora, ROTULO_STATUS } from "../formato.js";
+import { pode } from "../permissoes.js";
 import { caminhoRelatorio } from "../rotas.js";
 import { faltandoLocal, aplicarAlteracao } from "../relatorio-local.js";
 import { Cabecalho, Carregando, ErroCarga, IndicadorSalvamento } from "../componentes.js";
@@ -122,7 +123,7 @@ export function TelaRelatorio({ id, aba, tecnico }) {
       ${editavel && html`<${IndicadorSalvamento} relatorioId=${id} />`}
     <//>
     <p class="relatorio-sub">
-      ${`${relatorio.cliente_nome} · `}<a href=${`#/equipamento/${relatorio.equipamento_id}/historico`}>Histórico deste equipamento</a>
+      ${relatorio.cliente_nome}${pode("ver_historico") && html` · <a href=${`#/equipamento/${relatorio.equipamento_id}/historico`}>Histórico deste equipamento</a>`}
     </p>
     ${!editavel &&
     html`<p class="faixa-leitura" role="status">
