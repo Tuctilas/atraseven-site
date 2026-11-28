@@ -52,7 +52,7 @@ const favicon = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" rol
 
 const paginaIcone = (lado) => `<!doctype html><html><body style="margin:0">
 <svg xmlns="http://www.w3.org/2000/svg" width="${lado}" height="${lado}" viewBox="0 0 ${lado} ${lado}" style="display:block">
-  <rect width="${lado}" height="${lado}" fill="${VERDE}"/>${simboloBranco(lado, 0.64)}
+  <rect width="${lado}" height="${lado}" fill="${VERDE}"/>${simboloBranco(lado, 0.58)}
 </svg></body></html>`;
 
 const paginaLogo = `<!doctype html><html><body style="margin:0;width:512px;height:512px;display:flex;align-items:center;justify-content:center;background:#fff">
@@ -76,7 +76,7 @@ const paginaPrevia = `<!doctype html><html lang="pt-BR"><head><meta charset="utf
 async function capturar(navegador, html, largura, altura, destino) {
   const pagina = await navegador.newPage({ viewport: { width: largura, height: altura }, deviceScaleFactor: 1 });
   // Sem internet a folha de fontes falha: a página segue com as fontes do sistema.
-  await pagina.setContent(html, { waitUntil: "networkidle" }).catch(() => {});
+  await pagina.setContent(html, { waitUntil: "networkidle" }).catch(() => console.warn("! As fontes do site não carregaram (sem internet?): a imagem saiu com as fontes do sistema. Rode de novo com internet."));
   await pagina.evaluate(() => document.fonts.ready);
   await mkdir(path.dirname(destino), { recursive: true });
   await pagina.screenshot({ path: destino, clip: { x: 0, y: 0, width: largura, height: altura } });
@@ -90,7 +90,13 @@ await mkdir(path.join(ROOT, "img"), { recursive: true });
 await copyFile(FONTE, path.join(ROOT, "img", "logo-marca.svg"));
 console.log(`+ ${path.join("img", "logo-marca.svg")}`);
 
-const navegador = await chromium.launch({ channel: "msedge" });
+let navegador;
+try {
+  navegador = await chromium.launch({ channel: "msedge" });
+} catch {
+  console.error("Não consegui abrir o Microsoft Edge (Playwright, channel msedge). Ele precisa estar instalado neste PC.");
+  process.exit(1);
+}
 try {
   for (const lado of [192, 512]) {
     await capturar(navegador, paginaIcone(lado), lado, lado, path.join(ROOT, "sistema", "icones", `icone-${lado}.png`));
