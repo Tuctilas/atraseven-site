@@ -16,6 +16,9 @@ import { TelaRelatorio } from "./telas/relatorio.js";
 import { TelaHistorico } from "./telas/historico.js";
 import { definirPermissoes } from "./permissoes.js";
 import { TelaEntrar } from "./escritorio/entrar.js";
+import { TelaEsqueci, TelaCriarSenha } from "./escritorio/senha.js";
+import { lerRotaEscritorio } from "./escritorio/rotas.js";
+import { enderecoInicial } from "./escritorio/regras.js";
 import { AppEscritorio } from "./escritorio/app.js";
 
 const AVISO_PERDA = {
@@ -24,11 +27,12 @@ const AVISO_PERDA = {
 };
 
 /**
- * Endereços do escritório (no plural; os do tablet são no singular). Sem
- * sessão, eles abrem o login, e depois do login o app volta para o mesmo
- * endereço (um favorito com filtros, por exemplo).
+ * Endereços do escritório (as seções no plural; as do tablet são no
+ * singular). Sem sessão, eles abrem o login, e depois do login o app volta
+ * para o mesmo endereço (um favorito com filtros, por exemplo). As exceções
+ * são #/esqueci e #/senha/<token>, que abrem as telas da senha.
  */
-const ROTA_ESCRITORIO = /^#\/(entrar|relatorios|clientes|equipamentos|tecnicos|tipos|tablets|usuarios|site)(\/|\?|$)/;
+const ROTA_ESCRITORIO = /^#\/(entrar|esqueci|senha|relatorios|clientes|equipamentos|tecnicos|tipos|tablets|usuarios|site)(\/|\?|$)/;
 
 function App() {
   const rota = useRota();
@@ -37,6 +41,8 @@ function App() {
   const [erroSessao, setErroSessao] = useState(null);
   // Papel da sessão que caiu ("tablet" | "escritorio"), para o aviso certo.
   const [perdeuSessao, setPerdeuSessao] = useState(null);
+  // Aviso da tela de entrada depois de sair (ex.: "Sair de todos os computadores").
+  const [avisoEntrada, setAvisoEntrada] = useState(null);
   // O aviso só faz sentido se já havia sessão (o 401 da primeira consulta
   // de um aparelho novo também dispara o evento).
   const papelAtual = useRef(null);
@@ -93,9 +99,10 @@ function App() {
   if (erroSessao) return html`<${ErroCarga} erro=${erroSessao} tentarDeNovo=${carregarSessao} />`;
   if (sessao === undefined) return html`<${Carregando} />`;
 
-  /** Entrou (tablet ativado ou login do escritório). */
+  /** Entrou (tablet ativado, login do escritório ou senha criada pelo link). */
   const entrou = (s) => {
     setPerdeuSessao(null);
+    setAvisoEntrada(null);
     papelAtual.current = s.papel;
     // As filas do tablet só trabalham com sessão de tablet.
     if (s.papel === "tablet") {
@@ -105,12 +112,36 @@ function App() {
     setSessao(s);
   };
 
-  if (sessao === null && ROTA_ESCRITORIO.test(location.hash)) {
-    return html`<${TelaEntrar}
-      aviso=${perdeuSessao === "escritorio" ? AVISO_PERDA.escritorio : null}
+  const rotaEscritorio = ROTA_ESCRITORIO.test(location.hash) ? lerRotaEscritorio(location.hash) : null;
+
+  // Link de criar senha (convite ou "Esqueci minha senha"): abre sem sessão
+  // e também por cima da sessão do escritório, porque o link pode ser de
+  // outra pessoa no mesmo computador (a tela avisa que a sessão vai trocar).
+  // Num tablet ativado, não: a credencial do tablet seria trocada pela
+  // sessão da pessoa.
+  if (rotaEscritorio?.nome === "senha" && sessao?.papel !== "tablet") {
+    return html`<${TelaCriarSenha}
+      key=${rotaEscritorio.token}
+      token=${rotaEscritorio.token}
+      conectado=${sessao?.nome ?? null}
       aoEntrar=${(s) => {
         entrou(s);
-        if (location.hash.startsWith("#/entrar")) irPara("#/relatorios");
+        // replace, e não irPara: o endereço com o token sai do histórico, e o
+        // Voltar não abre de novo o link que acabou de ser usado. Vai para a
+        // tela inicial da pessoa (Relatórios, se estiver liberado).
+        location.replace(enderecoInicial(s));
+      }}
+    />`;
+  }
+
+  if (sessao === null && rotaEscritorio?.nome === "esqueci") return html`<${TelaEsqueci} />`;
+
+  if (sessao === null && rotaEscritorio) {
+    return html`<${TelaEntrar}
+      aviso=${perdeuSessao === "escritorio" ? AVISO_PERDA.escritorio : avisoEntrada}
+      aoEntrar=${(s) => {
+        entrou(s);
+        if (location.hash.startsWith("#/entrar")) irPara(enderecoInicial(s));
       }}
     />`;
   }
@@ -129,8 +160,9 @@ function App() {
   if (sessao.papel === "escritorio") {
     return html`<${AppEscritorio}
       sessao=${sessao}
-      aoSair=${() => {
+      aoSair=${(aviso = null) => {
         papelAtual.current = null;
+        setAvisoEntrada(aviso);
         setSessao(null);
         irPara("#/entrar");
       }}

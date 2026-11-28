@@ -12,7 +12,8 @@ import { useCarga, Carregando, ErroCarga } from "../componentes.js";
 import { acaoDeStatus, totalHoras, resumoEstados, textoEvento } from "./regras.js";
 import { Pagina, SeloStatus } from "./ui.js";
 
-export function TelaRelatorioEscritorio({ id }) {
+/** verClientes: sem o módulo de Clientes, cliente e equipamento aparecem como texto, sem link. */
+export function TelaRelatorioEscritorio({ id, verClientes = true }) {
   const { dados: r, erro, carregando, recarregar } = useCarga(async () => {
     const relatorio = await api.get(`/api/relatorios/${id}`);
     // Abrir um enviado o marca como visto: o menu reconta os não vistos.
@@ -70,8 +71,8 @@ export function TelaRelatorioEscritorio({ id }) {
       <h2 class="e-subtitulo">Identificação</h2>
       <dl class="dados">
         <dt>OS</dt><dd>${r.numero_os}</dd>
-        <dt>Cliente</dt><dd><a href=${`#/clientes/${r.cliente_id}`}>${r.cliente_nome}</a></dd>
-        <dt>Equipamento</dt><dd><a href=${`#/equipamentos/${r.equipamento_id}`}>${nomeEquipamento(r)}</a></dd>
+        <dt>Cliente</dt><dd>${verClientes ? html`<a href=${`#/clientes/${r.cliente_id}`}>${r.cliente_nome}</a>` : r.cliente_nome}</dd>
+        <dt>Equipamento</dt><dd>${verClientes ? html`<a href=${`#/equipamentos/${r.equipamento_id}`}>${nomeEquipamento(r)}</a>` : nomeEquipamento(r)}</dd>
         <dt>Tipo</dt><dd>${r.tipo_nome}</dd>
         <dt>Defeito relatado</dt><dd>${r.defeito_relatado ?? "—"}</dd>
         <dt>Observações</dt><dd class="e-texto-longo">${r.observacoes ?? "—"}</dd>

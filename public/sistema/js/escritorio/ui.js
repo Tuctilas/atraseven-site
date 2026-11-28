@@ -1,6 +1,7 @@
 /**
  * escritorio/ui.js | Peças de tela do escritório: página com título e
- * ações, formulário genérico (cadastros), paginação e selo de status.
+ * ações, formulário genérico (cadastros), paginação, selo de status e os
+ * avisos de seção não liberada e de nada liberado.
  */
 import { html, useState, useEffect } from "../preact.js";
 import { ROTULO_STATUS } from "../formato.js";
@@ -82,10 +83,20 @@ export function Paginacao({ pagina, total, porPagina, hashDaPagina }) {
   </nav>`;
 }
 
-/** Seção só de admin aberta por alguém da equipe (endereço digitado ou favorito). */
-export function SemPermissao() {
+/**
+ * Seção que não foi liberada para esta pessoa, aberta pelo endereço (digitado
+ * ou favorito). inicial: o módulo da tela inicial dela ({ chave, rotulo }).
+ */
+export function SemPermissao({ inicial }) {
   return html`<${Pagina} titulo="Sem permissão">
-    <p>Esta seção é só para os administradores do sistema.</p>
-    <p><a class="botao" href="#/relatorios">Ir para Relatórios</a></p>
+    <p>Esta parte do sistema não foi liberada para você. Fale com o administrador.</p>
+    ${inicial && html`<p><a class="botao" href=${`#/${inicial.chave}`}>Ir para ${inicial.rotulo}</a></p>`}
+  <//>`;
+}
+
+/** Pessoa da equipe sem nenhum módulo liberado: o menu fica vazio, e a tela explica. */
+export function NadaLiberado() {
+  return html`<${Pagina} titulo="Escritório">
+    <p>Nenhuma parte do sistema foi liberada para você ainda. Fale com o administrador.</p>
   <//>`;
 }
