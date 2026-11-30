@@ -100,9 +100,16 @@ CREATE TABLE caixa_eventos (
 );
 ```
 
-A migração já cria as categorias iniciais: **entrada**: Serviço/Manutenção,
-Venda de peças, Outras entradas; **saída**: Peças e material, Salários,
-Aluguel, Impostos, Contas (luz, água, internet), Outras saídas.
+A migração já cria as categorias iniciais: **entrada**: Ajuste de caixa,
+Serviço/Manutenção, Venda de peças, Outras entradas; **saída**: Ajuste de
+caixa, Peças e material, Salários, Aluguel, Impostos, Contas (luz, água,
+internet), Outras saídas.
+
+**Ajuste de caixa** serve para o saldo inicial e para acertar a diferença da
+abertura: o saldo do sistema só conta os lançamentos, então no primeiro dia
+(ou depois de uma sobra ou falta) o dinheiro contado não bate. Ao abrir o dia
+com diferença, a faixa do dia oferece **Lançar ajuste de R$ X**, que cria um
+lançamento pago (entrada se sobrou, saída se faltou) nessa categoria.
 
 "Hoje" é a data no horário de Brasília (`America/Sao_Paulo`), calculada no
 servidor.
@@ -170,7 +177,9 @@ Validação com os utilitários de `validar.js` (`texto`, `numero` com
 
 **Erros:** 400 com `campos` (valor inválido, categoria de outro tipo, data
 inválida, cliente inexistente). 409 com `codigo`: `sem_dia_aberto`,
-`dia_ja_aberto`, `dia_anterior_aberto`, `dia_fechado`, `ja_pago`, `nao_pago`, `nao_e_o_ultimo_dia`.
+`dia_ja_aberto`, `dia_ja_fechado` (o caixa de hoje já foi fechado: reabra),
+`dia_anterior_aberto`, `dia_fechado`, `ja_pago`, `nao_pago`,
+`nao_e_o_ultimo_dia`, `categoria_repetida` (mesmo nome no mesmo tipo).
 404 para id que não existe.
 
 ## 6. Dashboard — o que `GET /api/caixa/dashboard` devolve
@@ -225,7 +234,10 @@ com o admin"). A tela inicial do admin continua sendo Relatórios.
 
 Os rótulos, a conversão "1.234,56" ↔ centavos e a escala dos gráficos ficam em
 `sistema/js/escritorio/caixa-regras.js` (sem DOM, testável). A formatação em
-reais usa `Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' })`.
+reais ("R$ 1.234,56", com espaço comum) é feita à mão, igual no servidor
+(`servidor/caixa-regras.js`, para o detalhe dos eventos) e na tela: assim o
+texto não depende do `Intl` de cada navegador e os testes conferem o texto
+exato.
 
 ## 8. Segurança
 
@@ -243,7 +255,9 @@ reais usa `Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' })`.
 
 - `test/caixa-regras.test.js`: saldo, vencido, diferença, centavos e "hoje"
   em Brasília (virada do dia às 00:00 de Brasília, não em UTC).
-- `test/caixa.test.js` (Vitest + D1 de teste, como os outros): criar, baixa,
+- `test/caixa-categorias.test.js`, `test/caixa-dias.test.js`,
+  `test/caixa-lancamentos.test.js` e `test/caixa-dashboard.test.js`
+  (Vitest + D1 de teste, como os outros): criar, baixa,
   estorno, excluir; abrir e fechar com diferença; a trava `dia_fechado`;
   reabrir só o último; categoria do tipo errado; cliente inexistente; os
   totais do dashboard com dados conhecidos.
