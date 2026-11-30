@@ -27,6 +27,9 @@
 /* Ação menos usada que "Sair": texto menor, pode quebrar em duas linhas. */
 .e-menu-rodape .e-sair-todos { font-size: 15px; line-height: 1.2; }
 
+/* Barra do celular com o ☰ e o fundo da gaveta: só existem até 800 px. */
+.e-barra-celular, .e-menu-fundo { display: none; }
+
 /* ── Páginas ──────────────────────────────────────────────── */
 /* A página acompanha a largura da tela (até 1600 px, centralizada), e
    formulários e cartões ficam com largura de leitura confortável. */
@@ -172,21 +175,36 @@
 
 .so-impressao { display: none; }
 
-@media (max-width: 800px) {
-  .e-app { grid-template-columns: 1fr; }
-  .e-menu { position: static; height: auto; flex-direction: row; flex-wrap: wrap; align-items: center; }
-  .e-marca { display: none; }
-  /* Usuário e "Sair" continuam acessíveis: vão para o fim da barra. */
-  .e-menu-rodape { margin: 0 0 0 auto; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 12px; padding: 4px 8px; }
+@media screen and (max-width: 800px) {
+  .e-app { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
+
+  /* Barra fina no topo: símbolo da marca, seção atual e o ☰. */
+  .e-barra-celular {
+    position: sticky; top: 0; z-index: 21; display: flex; align-items: center; gap: 10px;
+    min-height: 56px; padding: 4px 8px 4px 12px;
+    background: var(--superficie); border-bottom: 1px solid var(--borda);
+  }
+  .e-marca-celular img { vertical-align: middle; }
+  .e-barra-titulo { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 20px var(--font-cond); }
+  .e-app .e-botao-menu { min-width: 48px; min-height: 48px; padding: 0 12px; gap: 6px; font-size: 24px; }
+  .e-botao-menu .selo { font-size: 14px; }
+
+  /* O menu vira uma gaveta que desce da barra. */
+  .e-menu { display: none; }
+  .e-menu-aberto .e-menu {
+    display: flex; position: fixed; z-index: 20; top: 56px; left: 0; right: 0;
+    height: auto; max-height: calc(100vh - 56px); overflow-y: auto;
+    border-right: 0; border-bottom: 1px solid var(--borda); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
+  }
+  .e-menu .e-marca { display: none; }
+  .e-menu-item { min-height: 48px; }
+  .e-menu-rodape { margin-top: 8px; border-top: 1px solid var(--borda); }
+  .e-menu-aberto .e-menu-fundo { display: block; position: fixed; inset: 0; z-index: 19; background: rgba(0, 0, 0, 0.4); }
+
   .e-conteudo { padding: 16px; }
   .e-colunas { grid-template-columns: 1fr; }
   .e-filtro-busca { grid-column: auto; }
   .e-conteudo::before, .e-entrada::before { width: 80vw; right: -12vw; bottom: -3vh; }
-  .e-tabela { display: block; overflow-x: auto; }
-  /* Os botões da linha descem um embaixo do outro em vez de espremer a
-     primeira coluna (o nome ficava uma palavra por linha). */
-  .e-acoes-linha { white-space: normal; }
-  .e-acoes-linha .botao { margin: 2px 0 2px 6px; }
 }
 
 /* ── Impressão / PDF (Imprimir no relatório) ──────────────── */

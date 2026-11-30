@@ -28,6 +28,32 @@ test.describe.serial("escritório no celular", () => {
     await entrar(admin, "teste@atraseven.local");
   });
 
+  test("o menu fica atrás do ☰ e fecha ao escolher, ao tocar fora e com Esc", async () => {
+    await admin.goto("/sistema/#/relatorios");
+    const menu = admin.getByRole("navigation", { name: "Menu do escritório" });
+    const botao = admin.getByRole("button", { name: /^Abrir menu/ });
+    await expect(menu).toBeHidden();
+    await expect(admin.locator(".e-barra-titulo")).toHaveText("Relatórios");
+
+    await botao.click();
+    await expect(menu).toBeVisible();
+    await expect(menu.getByRole("button", { name: "Sair", exact: true })).toBeVisible();
+    await menu.getByRole("link", { name: "Tablets" }).click();
+    await expect(admin.getByRole("heading", { name: "Tablets" })).toBeVisible();
+    await expect(menu).toBeHidden();
+    await expect(admin.locator(".e-barra-titulo")).toHaveText("Tablets");
+
+    await botao.click();
+    await expect(menu).toBeVisible();
+    await admin.keyboard.press("Escape");
+    await expect(menu).toBeHidden();
+    await expect(botao).toBeFocused();
+
+    await botao.click();
+    await admin.mouse.click(187, 780); // no fundo escurecido, abaixo da gaveta
+    await expect(menu).toBeHidden();
+  });
+
   test("as liberações do usuário abrem numa folha no rodapé e salvam na hora", async () => {
     await admin.goto("/sistema/#/usuarios");
     await expect(admin.getByRole("heading", { name: "Usuários do escritório" })).toBeVisible();
