@@ -176,7 +176,7 @@
 .so-impressao { display: none; }
 
 @media screen and (max-width: 800px) {
-  .e-app { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
+  .e-app { display: block; }
 
   /* Barra fina no topo: símbolo da marca, seção atual e o ☰. */
   .e-barra-celular {

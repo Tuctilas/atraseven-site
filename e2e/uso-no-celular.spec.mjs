@@ -54,6 +54,22 @@ test.describe.serial("escritório no celular", () => {
     await expect(menu).toBeHidden();
   });
 
+  test("a barra do ☰ fica no topo quando a página rola", async () => {
+    await admin.goto("/sistema/#/relatorios");
+    await expect(admin.locator(".e-barra-titulo")).toHaveText("Relatórios");
+    // Garante uma página bem mais alta que a tela, qualquer que seja o conteúdo.
+    await admin.evaluate(() => {
+      const espaco = document.createElement("div");
+      espaco.style.height = "3000px";
+      document.querySelector(".e-conteudo").append(espaco);
+      window.scrollTo(0, 400);
+    });
+    await expect.poll(() => admin.evaluate(() => window.scrollY)).toBeGreaterThan(300);
+    const caixa = await admin.locator(".e-barra-celular").boundingBox();
+    expect(caixa.y).toBeLessThanOrEqual(1);
+    expect(caixa.y).toBeGreaterThanOrEqual(-1);
+  });
+
   test("as liberações do usuário abrem numa folha no rodapé e salvam na hora", async () => {
     await admin.goto("/sistema/#/usuarios");
     await expect(admin.getByRole("heading", { name: "Usuários do escritório" })).toBeVisible();
