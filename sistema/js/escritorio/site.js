@@ -247,8 +247,8 @@ function AbaHistorico({ atual, aoRestaurar }) {
         <tbody>
           ${dados.map(
             (v) => html`<tr key=${v.id}>
-              <td>${dataHora(v.salvo_em)}</td>
-              <td>${textoVersao(v)}</td>
+              <td data-rotulo="Quando">${dataHora(v.salvo_em)}</td>
+              <td data-rotulo="O que mudou">${textoVersao(v)}</td>
               <td class="e-acoes-linha">
                 ${v.id === atual.id
                   ? html`<span class="e-status e-no-ar">No ar</span>`

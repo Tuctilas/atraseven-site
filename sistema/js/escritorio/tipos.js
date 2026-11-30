@@ -44,7 +44,7 @@ export function TelaTipos() {
     ${dados &&
     html`<table class="e-tabela"><thead><tr><th>Tipo</th><th>Situação</th><th></th></tr></thead>
       <tbody>${dados.map(
-        (t) => html`<tr key=${t.id} class=${t.ativo ? "" : "e-inativo"}><td><a href=${`#/tipos/${t.id}`}>${t.nome}</a></td><td>${t.ativo ? "Ativo" : "Inativo"}</td>
+        (t) => html`<tr key=${t.id} class=${t.ativo ? "" : "e-inativo"}><td data-rotulo="Tipo"><a href=${`#/tipos/${t.id}`}>${t.nome}</a></td><td data-rotulo="Situação">${t.ativo ? "Ativo" : "Inativo"}</td>
           <td class="e-acoes-linha">
             <a class="botao botao-pequeno" href=${`#/tipos/${t.id}`}>Checklist</a>
             <button class="botao botao-pequeno" onClick=${() => setEditando(t)}>Renomear</button>
@@ -96,11 +96,11 @@ export function TelaTipo({ id }) {
     html`<table class="e-tabela"><thead><tr><th>Ordem</th><th>Seção</th><th>Item</th><th>Formato</th><th>Unidade</th><th>Referência</th><th></th></tr></thead>
       <tbody>${tipo.itens.map(
         (i, n) => html`<tr key=${i.id} class=${i.ativo ? "" : "e-inativo"}>
-          <td class="e-ordem">
+          <td class="e-ordem" data-rotulo="Ordem">
             <button class="botao botao-pequeno" aria-label=${`Subir ${i.rotulo}`} disabled=${ocupado || n === 0} onClick=${() => mover(n, -1)}>↑</button>
             <button class="botao botao-pequeno" aria-label=${`Descer ${i.rotulo}`} disabled=${ocupado || n === tipo.itens.length - 1} onClick=${() => mover(n, 1)}>↓</button>
           </td>
-          <td>${i.secao}</td><td>${i.rotulo}${i.ativo ? "" : " (inativo)"}</td><td>${ROTULO_FORMATO[i.formato]}</td><td>${i.unidade ?? ""}</td><td>${i.referencia ?? ""}</td>
+          <td data-rotulo="Seção">${i.secao}</td><td data-rotulo="Item">${i.rotulo}${i.ativo ? "" : " (inativo)"}</td><td data-rotulo="Formato">${ROTULO_FORMATO[i.formato]}</td><td data-rotulo="Unidade">${i.unidade ?? ""}</td><td data-rotulo="Referência">${i.referencia ?? ""}</td>
           <td class="e-acoes-linha">
             <button class="botao botao-pequeno" onClick=${() => setEditando(i)}>Editar</button>
             <button class="botao botao-pequeno" onClick=${() => executar(() => api.patch(`/api/itens/${i.id}`, { ativo: !i.ativo }), i.ativo ? "Item desativado." : "Item ativado.", recarregar)}>${i.ativo ? "Desativar" : "Ativar"}</button>

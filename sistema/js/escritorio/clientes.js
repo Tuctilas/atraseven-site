@@ -58,7 +58,7 @@ export function TelaClientes({ q, pagina }) {
     dados.clientes.length > 0 &&
     html`<table class="e-tabela">
         <thead><tr><th>Nome</th><th>Cidade</th><th>CNPJ</th><th>Contato</th></tr></thead>
-        <tbody>${dados.clientes.map((c) => html`<tr key=${c.id}><td><a href=${`#/clientes/${c.id}`}>${c.nome}</a></td><td>${c.cidade ?? ""}</td><td>${c.cnpj ?? ""}</td><td>${c.contato ?? ""}</td></tr>`)}</tbody>
+        <tbody>${dados.clientes.map((c) => html`<tr key=${c.id}><td data-rotulo="Nome"><a href=${`#/clientes/${c.id}`}>${c.nome}</a></td><td data-rotulo="Cidade">${c.cidade ?? ""}</td><td data-rotulo="CNPJ">${c.cnpj ?? ""}</td><td data-rotulo="Contato">${c.contato ?? ""}</td></tr>`)}</tbody>
       </table>
       <${Paginacao} pagina=${dados.pagina} total=${dados.total} porPagina=${dados.por_pagina} hashDaPagina=${(p) => `#/clientes${query({ q, pagina: p })}`} />`}
   <//>`;
@@ -99,7 +99,7 @@ export function TelaCliente({ id, verRelatorios }) {
         ${equipamentos.length === 0 && html`<p class="vazio">Nenhum equipamento.</p>`}
         ${equipamentos.length > 0 &&
         html`<table class="e-tabela"><thead><tr><th>Equipamento</th><th>Tipo</th></tr></thead>
-          <tbody>${equipamentos.map((e) => html`<tr key=${e.id}><td><a href=${`#/equipamentos/${e.id}`}>${nomeEquipamento(e)}</a></td><td>${e.tipo_nome}</td></tr>`)}</tbody></table>`}
+          <tbody>${equipamentos.map((e) => html`<tr key=${e.id}><td data-rotulo="Equipamento"><a href=${`#/equipamentos/${e.id}`}>${nomeEquipamento(e)}</a></td><td data-rotulo="Tipo">${e.tipo_nome}</td></tr>`)}</tbody></table>`}
         ${novoEquipamento
           ? html`<div class="e-cartao"><h2 class="e-subtitulo">Novo equipamento</h2>
               <${Formulario} campos=${camposEquipamento(tipos)} aoSalvar=${criarEquipamento} aoCancelar=${() => setNovoEquipamento(false)} textoBotao="Cadastrar" /></div>`
@@ -145,8 +145,8 @@ export function TelaEquipamento({ id, verRelatorios }) {
         ${historico.length > 0 &&
         html`<table class="e-tabela"><thead><tr><th>OS</th><th>Status</th><th>Aberto</th><th>Enviado</th><th>Defeito</th></tr></thead>
           <tbody>${historico.map(
-            (r) => html`<tr key=${r.id}><td><a href=${`#/relatorios/${r.id}`}>${r.numero_os}</a></td><td><${SeloStatus} status=${r.status} /></td>
-              <td>${dataCurta(r.criado_em)}</td><td>${r.enviado_em ? dataCurta(r.enviado_em) : "—"}</td><td>${r.defeito_relatado ?? ""}</td></tr>`
+            (r) => html`<tr key=${r.id}><td data-rotulo="OS"><a href=${`#/relatorios/${r.id}`}>${r.numero_os}</a></td><td data-rotulo="Status"><${SeloStatus} status=${r.status} /></td>
+              <td data-rotulo="Aberto">${dataCurta(r.criado_em)}</td><td data-rotulo="Enviado">${r.enviado_em ? dataCurta(r.enviado_em) : "—"}</td><td data-rotulo="Defeito">${r.defeito_relatado ?? ""}</td></tr>`
           )}</tbody></table>`}
       </div>`}
     </div>

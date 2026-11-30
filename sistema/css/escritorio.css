@@ -93,10 +93,12 @@
 .e-acoes-linha .botao + .botao { margin-left: 6px; }
 .e-ordem { white-space: nowrap; }
 /* Mesmas larguras em todas as seções (uma tabela por seção). */
-.e-checklist { table-layout: fixed; }
-.e-checklist th:nth-child(1) { width: 38%; }
-.e-checklist th:nth-child(2) { width: 22%; }
-.e-checklist th:nth-child(4) { width: 14%; }
+@media not screen and (max-width: 800px) {
+  .e-checklist { table-layout: fixed; }
+  .e-checklist th:nth-child(1) { width: 38%; }
+  .e-checklist th:nth-child(2) { width: 22%; }
+  .e-checklist th:nth-child(4) { width: 14%; }
+}
 .e-paginacao { display: flex; justify-content: space-between; align-items: center; gap: 12px; color: var(--texto-2); }
 
 /* ── Status e estados ─────────────────────────────────────── */
@@ -205,6 +207,39 @@
   .e-colunas { grid-template-columns: 1fr; }
   .e-filtro-busca { grid-column: auto; }
   .e-conteudo::before, .e-entrada::before { width: 80vw; right: -12vw; bottom: -3vh; }
+
+  /* Cada linha das tabelas vira um cartão: a primeira célula é o título;
+     as outras mostram o nome da coluna (data-rotulo) ao lado do valor. */
+  .e-tabela, .e-tabela tbody, .e-tabela tfoot, .e-tabela tr, .e-tabela td, .e-tabela caption { display: block; }
+  .e-tabela thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .e-tabela tr { margin-bottom: 10px; padding: 10px 14px; border: 1px solid var(--borda); border-radius: var(--raio); background: var(--superficie); }
+  .e-tabela tbody tr:hover { background: var(--superficie); }
+  .e-tabela td { display: flex; align-items: baseline; gap: 12px; padding: 4px 0; border-bottom: 0; overflow-wrap: anywhere; }
+  .e-tabela td:empty { display: none; }
+  .e-tabela td[data-rotulo]::before {
+    content: attr(data-rotulo); flex: none; width: 34%;
+    color: var(--texto-2); font: 600 13px var(--font-cond); text-transform: uppercase; letter-spacing: 0.04em;
+  }
+  .e-tabela td:first-child { padding-bottom: 6px; font: 600 20px/1.25 var(--font-cond); }
+  .e-tabela td:first-child::before { content: none; }
+  .e-tabela tr.e-nao-visto { background: var(--nao-visto); border-color: var(--primaria); }
+  .e-nao-visto td { background: none; }
+  .e-tabela tfoot tr { border-style: dashed; background: none; }
+  .e-acoes-linha { display: flex; flex-wrap: wrap; gap: 6px; padding-top: 8px; white-space: normal; text-align: left; }
+  .e-acoes-linha .botao + .botao { margin-left: 0; }
+  .e-ordem .botao + .botao { margin-left: 6px; }
+
+  /* Ajustes menores. */
+  .e-titulo { font-size: 30px; }
+  .e-acoes { width: 100%; }
+  .e-acoes .botao { flex: 1 1 auto; }
+  .e-filtros { grid-template-columns: 1fr; }
+  .e-filtros .acoes { flex-wrap: wrap; }
+  .e-paginacao { flex-wrap: wrap; }
+  .e-codigo-numero { font-size: 52px; }
+
+  /* Alvos de toque de pelo menos 48 px (no PC os botões ficam como antes). */
+  .e-app .botao, .e-app .botao-pequeno { min-height: 48px; }
 }
 
 /* ── Impressão / PDF (Imprimir no relatório) ──────────────── */

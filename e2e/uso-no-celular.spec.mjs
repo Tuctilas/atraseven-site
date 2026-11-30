@@ -58,16 +58,25 @@ test.describe.serial("escritório no celular", () => {
     await admin.goto("/sistema/#/relatorios");
     await expect(admin.locator(".e-barra-titulo")).toHaveText("Relatórios");
     // Garante uma página bem mais alta que a tela, qualquer que seja o conteúdo.
-    await admin.evaluate(() => {
-      const espaco = document.createElement("div");
-      espaco.style.height = "3000px";
-      document.querySelector(".e-conteudo").append(espaco);
-      window.scrollTo(0, 400);
-    });
-    await expect.poll(() => admin.evaluate(() => window.scrollY)).toBeGreaterThan(300);
-    const caixa = await admin.locator(".e-barra-celular").boundingBox();
-    expect(caixa.y).toBeLessThanOrEqual(1);
-    expect(caixa.y).toBeGreaterThanOrEqual(-1);
+    try {
+      await admin.evaluate(() => {
+        const espaco = document.createElement("div");
+        espaco.id = "espaco-teste";
+        espaco.style.height = "3000px";
+        document.querySelector(".e-conteudo").append(espaco);
+        window.scrollTo(0, 400);
+      });
+      await expect.poll(() => admin.evaluate(() => window.scrollY)).toBeGreaterThan(300);
+      const caixa = await admin.locator(".e-barra-celular").boundingBox();
+      expect(caixa.y).toBeLessThanOrEqual(1);
+      expect(caixa.y).toBeGreaterThanOrEqual(-1);
+    } finally {
+      // Não deixa o espaçador nem a rolagem para os próximos testes.
+      await admin.evaluate(() => {
+        document.getElementById("espaco-teste")?.remove();
+        window.scrollTo(0, 0);
+      });
+    }
   });
 
   test("as liberações do usuário abrem numa folha no rodapé e salvam na hora", async () => {
@@ -132,5 +141,34 @@ test.describe.serial("escritório no celular", () => {
     await expect(resumo).toHaveText(/2 de 3 liberados/);
     await admin.reload();
     await expect(resumo).toHaveText(/2 de 3 liberados/);
+  });
+
+  test("nenhuma tela do escritório rola para o lado", async () => {
+    const telas = ["#/relatorios", "#/clientes", "#/tecnicos", "#/tipos", "#/tablets", "#/usuarios", "#/site"];
+    for (const hash of telas) {
+      await admin.goto(`/sistema/${hash}`);
+      await expect(admin.locator(".e-titulo")).toBeVisible();
+      await admin.waitForLoadState("networkidle");
+      const sobra = await admin.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+      expect(sobra, `${hash} rola para o lado`).toBeLessThanOrEqual(0);
+    }
+    // Um cliente e um tipo (telas de detalhe com tabelas).
+    await admin.goto("/sistema/#/clientes");
+    await admin.getByRole("link", { name: "Mineradora Alfa" }).click();
+    await admin.waitForLoadState("networkidle");
+    expect(await admin.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+    await admin.goto("/sistema/#/tipos");
+    await admin.getByRole("link", { name: "Coroa e sem-fim" }).first().click();
+    await admin.waitForLoadState("networkidle");
+    expect(await admin.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+  });
+
+  test("na lista de tablets, cada linha é um cartão com o nome da coluna", async () => {
+    await admin.goto("/sistema/#/tablets");
+    const celula = admin.locator("tr", { hasText: "Tablet celular" }).locator("td[data-rotulo='Situação']");
+    await expect(celula).toHaveText("Ativo");
+    const rotulo = await celula.evaluate((td) => getComputedStyle(td, "::before").content);
+    expect(rotulo).toBe('"Situação"');
+    await expect(admin.locator(".e-tabela thead")).toHaveCSS("position", "absolute");
   });
 });
