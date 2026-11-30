@@ -78,15 +78,19 @@ test.describe.serial("site no sistema", () => {
     const menu = equipe.getByRole("navigation", { name: "Menu do escritório" });
     await expect(menu.getByRole("link")).toHaveText([/^Relatórios/, "Clientes"]);
 
-    // 1. O admin marca "Site" para a equipe na tela Usuários: salva na hora.
+    // 1. O admin marca "Site" para a equipe na tela Usuários (na folha do resumo): salva na hora.
     await admin.getByRole("link", { name: "Usuários" }).click();
     await expect(admin.locator("tr", { hasText: "teste@atraseven.local" })).toContainText("Tudo (admin)");
-    const caixaSite = admin.locator("tr", { hasText: "equipe@atraseven.local" }).getByRole("checkbox", { name: "Site", exact: true });
+    const resumoEquipe = admin.locator("tr", { hasText: "equipe@atraseven.local" }).getByRole("button", { name: /liberado/ });
+    const folha = admin.getByRole("dialog", { name: "O que Equipe Teste pode ver" });
+    const caixaSite = folha.getByRole("checkbox", { name: "Site", exact: true });
+    await resumoEquipe.click();
     await expect(caixaSite).not.toBeChecked();
     const salvou = admin.waitForResponse((r) => r.request().method() === "PATCH" && r.url().includes("/api/usuarios/"));
     await caixaSite.check();
     expect((await salvou).ok()).toBe(true);
     await expect(admin.getByText("Salvo.", { exact: true })).toBeVisible();
+    await folha.getByRole("button", { name: "Pronto" }).click();
 
     // 2. A equipe recarrega, vê "Site" no menu e abre a tela.
     await equipe.reload();
@@ -95,9 +99,11 @@ test.describe.serial("site no sistema", () => {
     await expect(equipe.getByRole("heading", { name: "Site", exact: true })).toBeVisible();
 
     // 3. O admin desmarca, para não afetar os outros testes; recarregando, a equipe perde o Site.
+    await resumoEquipe.click();
     const tirou = admin.waitForResponse((r) => r.request().method() === "PATCH" && r.url().includes("/api/usuarios/"));
     await caixaSite.uncheck();
     expect((await tirou).ok()).toBe(true);
+    await folha.getByRole("button", { name: "Pronto" }).click();
     await equipe.reload();
     await expect(menu.getByRole("link")).toHaveText([/^Relatórios/, "Clientes"]);
     await expect(equipe.getByRole("heading", { name: "Sem permissão" })).toBeVisible();

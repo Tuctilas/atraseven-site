@@ -1,0 +1,94 @@
+/**
+ * e2e/uso-no-celular.spec.mjs | O escritório num celular (375×812): as
+ * liberações de Tablets e Usuários abrem numa folha que sobe de baixo,
+ * o menu fica atrás do ☰ e as telas não rolam para o lado.
+ * Roda por último (ordem alfabética), mas não depende dos outros arquivos.
+ */
+import { test, expect } from "@playwright/test";
+
+const CELULAR = { viewport: { width: 375, height: 812 }, hasTouch: true, isMobile: true };
+const TABLET = { viewport: { width: 1024, height: 768 }, hasTouch: true };
+
+async function entrar(p, email) {
+  await p.goto("/sistema/#/entrar");
+  await p.getByLabel("E-mail").fill(email);
+  await p.getByLabel("Senha", { exact: true }).fill("senha-local-123");
+  await p.getByRole("button", { name: "Entrar" }).click();
+  await expect(p.getByRole("heading", { name: "Relatórios" })).toBeVisible();
+}
+
+const salvou = (p, trecho) => p.waitForResponse((r) => r.request().method() === "PATCH" && r.url().includes(trecho));
+
+test.describe.serial("escritório no celular", () => {
+  let admin;
+
+  test.beforeAll(async ({ browser }) => {
+    admin = await (await browser.newContext(CELULAR)).newPage();
+    admin.on("dialog", (d) => d.accept());
+    await entrar(admin, "teste@atraseven.local");
+  });
+
+  test("as liberações do usuário abrem numa folha no rodapé e salvam na hora", async () => {
+    await admin.goto("/sistema/#/usuarios");
+    await expect(admin.getByRole("heading", { name: "Usuários do escritório" })).toBeVisible();
+    const linha = admin.locator("tr", { hasText: "equipe@atraseven.local" });
+    const resumo = linha.getByRole("button", { name: /liberado/ });
+    await expect(resumo).toHaveText(/2 de 6 liberados/);
+    // A caixa não fica mais solta na linha.
+    await expect(linha.getByRole("checkbox")).toHaveCount(0);
+
+    await resumo.click();
+    const folha = admin.getByRole("dialog", { name: "O que Equipe Teste pode ver" });
+    await expect(folha).toBeVisible();
+    // Presa no rodapé da tela.
+    const caixa = await folha.boundingBox();
+    expect(Math.round(caixa.y + caixa.height)).toBeGreaterThanOrEqual(810);
+
+    const patch = salvou(admin, "/api/usuarios/");
+    await folha.getByRole("checkbox", { name: "Técnicos" }).check();
+    expect((await patch).ok()).toBe(true);
+    await folha.getByRole("button", { name: "Pronto" }).click();
+    await expect(folha).toBeHidden();
+    await expect(resumo).toHaveText(/3 de 6 liberados/);
+
+    await admin.reload();
+    await expect(resumo).toHaveText(/3 de 6 liberados/);
+
+    // Volta como estava, para não afetar os outros testes.
+    await resumo.click();
+    const volta = salvou(admin, "/api/usuarios/");
+    await folha.getByRole("checkbox", { name: "Técnicos" }).uncheck();
+    expect((await volta).ok()).toBe(true);
+    await admin.keyboard.press("Escape");
+    await expect(folha).toBeHidden();
+    await expect(resumo).toHaveText(/2 de 6 liberados/);
+  });
+
+  test("o que o tablet pode fazer abre na folha", async ({ browser }) => {
+    // Um tablet próprio deste teste: o admin autoriza e o tablet ativa.
+    await admin.goto("/sistema/#/tablets");
+    await admin.getByRole("button", { name: "Autorizar tablet" }).click();
+    await admin.getByLabel(/Nome do tablet/).fill("Tablet celular");
+    await admin.getByRole("button", { name: "Gerar código" }).click();
+    const codigo = (await admin.locator(".e-codigo-numero").textContent()).trim();
+    const tablet = await (await browser.newContext(TABLET)).newPage();
+    await tablet.goto("/sistema/");
+    await tablet.getByLabel("Código").fill(codigo);
+    await tablet.getByRole("button", { name: "Ativar" }).click();
+    await expect(tablet.getByRole("button", { name: "João Técnico" })).toBeVisible();
+    await admin.getByRole("button", { name: "Pronto" }).click();
+
+    const linha = admin.locator("tr", { hasText: "Tablet celular" });
+    const resumo = linha.getByRole("button", { name: /liberado/ });
+    await expect(resumo).toHaveText(/Tudo liberado/);
+    await resumo.click();
+    const folha = admin.getByRole("dialog", { name: "O que o Tablet celular pode fazer" });
+    const patch = salvou(admin, "/api/tablets/");
+    await folha.getByRole("checkbox", { name: "Ver histórico" }).uncheck();
+    expect((await patch).ok()).toBe(true);
+    await folha.getByRole("button", { name: "Pronto" }).click();
+    await expect(resumo).toHaveText(/2 de 3 liberados/);
+    await admin.reload();
+    await expect(resumo).toHaveText(/2 de 3 liberados/);
+  });
+});

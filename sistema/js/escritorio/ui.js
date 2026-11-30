@@ -1,9 +1,10 @@
 /**
  * escritorio/ui.js | Peças de tela do escritório: página com título e
- * ações, formulário genérico (cadastros), paginação, selo de status e os
+ * ações, formulário genérico (cadastros), paginação, selo de status, a
+ * folha que sobe de baixo e os
  * avisos de seção não liberada e de nada liberado.
  */
-import { html, useState, useEffect } from "../preact.js";
+import { html, useState, useEffect, useRef } from "../preact.js";
 import { ROTULO_STATUS } from "../formato.js";
 
 export function Pagina({ titulo, voltar, acoes, children }) {
@@ -18,6 +19,31 @@ export function Pagina({ titulo, voltar, acoes, children }) {
 }
 
 export const SeloStatus = ({ status }) => html`<span class=${`e-status e-status-${status}`}>${ROTULO_STATUS[status]}</span>`;
+
+/**
+ * Folha que sobe do rodapé no celular (no PC, janela no centro), com título,
+ * o conteúdo e "Pronto". É um <dialog> nativo: foco preso, Esc e fundo
+ * escurecido vêm do navegador. Esc, tocar no fundo e "Pronto" chamam aoFechar.
+ */
+export function FolhaDeBaixo({ aberta, titulo, aoFechar, children }) {
+  const ref = useRef(null);
+  useEffect(() => {
+    const folha = ref.current;
+    if (!folha) return;
+    if (aberta && !folha.open) folha.showModal();
+    if (!aberta && folha.open) folha.close();
+  }, [aberta]);
+
+  // O fundo (::backdrop) conta como clique no próprio <dialog>; o conteúdo
+  // fica num <div> por dentro, então clicar nele não fecha.
+  return html`<dialog ref=${ref} class="e-folha" aria-label=${titulo} onClose=${aoFechar} onClick=${(e) => e.target === e.currentTarget && aoFechar()}>
+    <div class="e-folha-corpo">
+      <h2 class="e-subtitulo">${titulo}</h2>
+      ${children}
+      <div class="acoes"><button type="button" class="botao botao-principal" onClick=${aoFechar}>Pronto</button></div>
+    </div>
+  </dialog>`;
+}
 
 /**
  * Formulário dos cadastros. campos: [{ nome, rotulo, tipo?: "texto"|"area"|"senha"|"email"|"select",

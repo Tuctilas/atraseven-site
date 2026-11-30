@@ -9,8 +9,8 @@ import { html, useState } from "../preact.js";
 import { api, avisar } from "../servicos.js";
 import { dataHora, haQuanto } from "../formato.js";
 import { useCarga, Carregando, ErroCarga } from "../componentes.js";
-import { Pagina, Formulario } from "./ui.js";
-import { situacaoDoUsuario, botaoDeLink, textosDoLink, MODULOS, alternarModulo } from "./regras.js";
+import { Pagina, Formulario, FolhaDeBaixo } from "./ui.js";
+import { situacaoDoUsuario, botaoDeLink, textosDoLink, MODULOS, alternarModulo, resumoDeLiberacoes } from "./regras.js";
 
 /** Executa uma ação da lista, avisa o resultado e recarrega. */
 async function executar(fazer, aviso, recarregar) {
@@ -53,14 +53,33 @@ export function TelaTecnicos() {
   <//>`;
 }
 
-/** Três caixas de marcar que salvam na hora; se der erro, a caixa volta ao valor anterior. */
+/**
+ * Botão com o resumo das liberações ("2 de 3 liberados ▾") que abre a folha
+ * de baixo com uma caixa por opção. Quem usa guarda o estado e salva:
+ * marcados é a lista de chaves ligadas; aoMudar(chave, marcado).
+ */
+function BotaoDeLiberacoes({ titulo, opcoes, marcados, salvando, aoMudar }) {
+  const [aberta, setAberta] = useState(false);
+  return html`<button type="button" class="botao botao-pequeno e-liberacoes" aria-haspopup="dialog" onClick=${() => setAberta(true)}>
+      ${resumoDeLiberacoes(marcados, opcoes)} <span aria-hidden="true">▾</span>
+    </button>
+    <${FolhaDeBaixo} aberta=${aberta} titulo=${titulo} aoFechar=${() => setAberta(false)}>
+      <div class="e-permissoes">${opcoes.map(
+        ({ chave, rotulo }) => html`<label key=${chave} class="e-permissao">
+          <input type="checkbox" checked=${marcados.includes(chave)} disabled=${salvando} onChange=${(e) => aoMudar(chave, e.currentTarget.checked)} /> ${rotulo}
+        </label>`
+      )}</div>
+    <//>`;
+}
+
+/** O que o tablet pode fazer: três opções que salvam na hora; se der erro, voltam ao valor anterior. */
 const PERMISSOES = [
-  ["cadastrar_clientes", "Cadastrar clientes"],
-  ["cadastrar_equipamentos", "Cadastrar equipamentos"],
-  ["ver_historico", "Ver histórico"],
+  { chave: "cadastrar_clientes", rotulo: "Cadastrar clientes" },
+  { chave: "cadastrar_equipamentos", rotulo: "Cadastrar equipamentos" },
+  { chave: "ver_historico", rotulo: "Ver histórico" },
 ];
 
-function PermissoesDoTablet({ tablet, aoSalvar }) {
+function PermissoesDoTablet({ tablet }) {
   const [valores, setValores] = useState(tablet.permissoes);
   const [salvando, setSalvando] = useState(false);
 
@@ -72,7 +91,6 @@ function PermissoesDoTablet({ tablet, aoSalvar }) {
       const r = await api.patch(`/api/tablets/${tablet.id}`, { [chave]: valor });
       setValores(r.permissoes);
       avisar("Salvo.", "ok");
-      aoSalvar?.();
     } catch (e) {
       setValores(anterior);
       avisar(e.message, "erro");
@@ -80,11 +98,8 @@ function PermissoesDoTablet({ tablet, aoSalvar }) {
     setSalvando(false);
   }
 
-  return html`<div class="e-permissoes">${PERMISSOES.map(
-    ([chave, rotulo]) => html`<label key=${chave} class="e-permissao">
-      <input type="checkbox" checked=${valores[chave]} disabled=${salvando} onChange=${(e) => mudar(chave, e.currentTarget.checked)} /> ${rotulo}
-    </label>`
-  )}</div>`;
+  const marcados = PERMISSOES.filter((p) => valores[p.chave]).map((p) => p.chave);
+  return html`<${BotaoDeLiberacoes} titulo=${`O que o ${tablet.nome} pode fazer`} opcoes=${PERMISSOES} marcados=${marcados} salvando=${salvando} aoMudar=${mudar} />`;
 }
 
 export function TelaTablets() {
@@ -127,16 +142,16 @@ export function TelaTablets() {
           <td>${t.revogado_em ? "—" : html`<${PermissoesDoTablet} tablet=${t} />`}</td>
           <td class="e-acoes-linha">${!t.revogado_em && html`<button class="botao botao-pequeno perigo" onClick=${() => revogar(t)}>Revogar</button>`}</td></tr>`
       )}</tbody></table>`}
-    ${dados && dados.length > 0 && html`<p class="dica">Desmarque o que o tablet não deve fazer. Vale na hora, sem precisar ativar o tablet de novo.</p>`}
+    ${dados && dados.length > 0 && html`<p class="dica">Toque no resumo para escolher o que cada tablet pode fazer. Vale na hora, sem precisar ativar o tablet de novo.</p>`}
   <//>`;
 }
 
 const ROTULO_PAPEL = { admin: "Admin", equipe: "Equipe" };
 
 /**
- * O que a pessoa da equipe pode ver e usar: uma caixa por módulo, que salva
- * na hora; se der erro, as caixas voltam ao que eram (como as permissões do
- * tablet, na tela Tablets).
+ * O que a pessoa da equipe pode ver e usar: um botão com o resumo que abre a
+ * folha de baixo, com uma caixa por módulo, que salva na hora; se der erro, as
+ * caixas voltam ao que eram (como as permissões do tablet, na tela Tablets).
  */
 function ModulosDoUsuario({ usuario }) {
   const [marcados, setMarcados] = useState(usuario.modulos);
@@ -158,11 +173,7 @@ function ModulosDoUsuario({ usuario }) {
     setSalvando(false);
   }
 
-  return html`<div class="e-permissoes">${MODULOS.map(
-    ({ chave, rotulo }) => html`<label key=${chave} class="e-permissao">
-      <input type="checkbox" checked=${marcados.includes(chave)} disabled=${salvando} onChange=${(e) => mudar(chave, e.currentTarget.checked)} /> ${rotulo}
-    </label>`
-  )}</div>`;
+  return html`<${BotaoDeLiberacoes} titulo=${`O que ${usuario.nome} pode ver`} opcoes=${MODULOS} marcados=${marcados} salvando=${salvando} aoMudar=${mudar} />`;
 }
 
 /** Usuário novo: só nome e e-mail. A pessoa cria a própria senha pelo convite. */
@@ -278,6 +289,6 @@ export function TelaUsuarios() {
             <button class="botao botao-pequeno" onClick=${() => mudarAtivo(u)}>${u.ativo ? "Desativar" : "Ativar"}</button>
           </td></tr>`;
       })}</tbody></table>`}
-    ${dados && html`<p class="dica">Marque o que cada pessoa da equipe pode ver e usar. O admin vê tudo. Vale na hora. Quem pode mexer em Tablets consegue autorizar tablets, e um tablet vê relatórios e cadastra clientes.</p>`}
+    ${dados && html`<p class="dica">Toque no resumo para marcar o que cada pessoa da equipe pode ver e usar. O admin vê tudo. Vale na hora. Quem pode mexer em Tablets consegue autorizar tablets, e um tablet vê relatórios e cadastra clientes.</p>`}
   <//>`;
 }
