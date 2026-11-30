@@ -17,6 +17,7 @@ import {
   botaoDeLink,
   textosDoLink,
   avisoDeTroca,
+  resumoDeLiberacoes,
 } from "../../sistema/js/escritorio/regras.js";
 import { MODULOS as MODULOS_DO_SERVIDOR } from "../../servidor/modulos.js";
 
@@ -221,5 +222,32 @@ describe("regras do escritório", () => {
     expect(alternarModulo(["site"], "site", true)).toEqual(["site"]);
     expect(alternarModulo(["tipos"], "tipos", false)).toEqual([]);
     expect(alternarModulo([], "clientes", false)).toEqual([]);
+  });
+});
+
+describe("resumo das liberações (botão da linha em Tablets e Usuários)", () => {
+  const OPCOES = [
+    { chave: "a", rotulo: "Relatórios" },
+    { chave: "b", rotulo: "Clientes" },
+    { chave: "c", rotulo: "Site" },
+  ];
+
+  it("nada, tudo, só um e vários", () => {
+    expect(resumoDeLiberacoes([], OPCOES)).toBe("Nada liberado");
+    expect(resumoDeLiberacoes(["c", "a", "b"], OPCOES)).toBe("Tudo liberado");
+    expect(resumoDeLiberacoes(["b"], OPCOES)).toBe("Só Clientes");
+    expect(resumoDeLiberacoes(["a", "c"], OPCOES)).toBe("2 de 3 liberados");
+  });
+
+  it("ignora chaves que não estão nas opções", () => {
+    expect(resumoDeLiberacoes(["a", "x"], OPCOES)).toBe("Só Relatórios");
+  });
+
+  it("com uma opção só, marcada é tudo", () => {
+    expect(resumoDeLiberacoes(["a"], [OPCOES[0]])).toBe("Tudo liberado");
+  });
+
+  it("funciona com os módulos de verdade", () => {
+    expect(resumoDeLiberacoes(["relatorios", "clientes"], MODULOS)).toBe("2 de 6 liberados");
   });
 });
