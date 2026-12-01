@@ -177,6 +177,45 @@
 
 .so-impressao { display: none; }
 
+/* Caixa e dashboard (só o admin) */
+.cx-faixa-linha { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+.cx-faixa-texto { margin: 0; }
+.cx-faixa-aberto { border-color: var(--primaria); }
+.cx-faixa-anterior { border-color: var(--alerta-borda); background: var(--alerta-fundo); }
+.cx-contagem { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; margin-top: 12px; }
+.cx-resultado { margin: 12px 0 0; }
+.cx-novos { margin-bottom: 16px; }
+.cx-nota { display: block; color: var(--texto-2); font-size: 14px; }
+.cx-valor { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.cx-entrada { color: var(--ok); }
+.cx-saida { color: var(--perigo); }
+.cx-situacao-pago { background: var(--primaria-suave); color: var(--primaria-escura); }
+.cx-situacao-a_vencer { background: var(--info-fundo); color: var(--info-texto); }
+.cx-situacao-vencido { background: var(--alerta-fundo); color: var(--perigo); }
+.cx-busca { position: relative; }
+.cx-achados { list-style: none; margin: 4px 0 0; padding: 4px 12px; border: 1px solid var(--borda); border-radius: var(--raio); background: var(--fundo); }
+.cx-totais { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px 24px; font: 600 18px var(--font-cond); }
+.cx-paginas { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 12px; color: var(--texto-2); }
+.cx-cartoes { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; margin-bottom: 16px; }
+.cx-cartao { padding: 14px 16px; border: 1px solid var(--borda); border-radius: var(--raio); background: var(--superficie); }
+.cx-cartao-alerta { border-color: var(--perigo); }
+.cx-cartao-rotulo { margin: 0; color: var(--texto-2); font: 600 16px var(--font-cond); }
+.cx-cartao-valor { margin: 4px 0 0; font: 32px/1.1 var(--font-display); letter-spacing: 0.02em; }
+.cx-graficos { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 16px; }
+.cx-titulo-bloco { margin: 0 0 10px; font: 600 20px/1.2 var(--font-cond); }
+.cx-grafico { display: block; width: 100%; height: auto; }
+.g-entrada { fill: var(--ok); }
+.g-saida { fill: var(--perigo); }
+.g-linha { fill: none; stroke: var(--texto); stroke-width: 2; }
+.g-ponto { fill: var(--texto); }
+.g-eixo { stroke: var(--borda); stroke-width: 1; }
+.g-texto { fill: var(--texto-2); font: 13px var(--font-body); }
+.g-legenda { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 8px 0 0; color: var(--texto-2); }
+.g-amostra { display: inline-block; width: 12px; height: 12px; margin-right: 6px; border-radius: 3px; vertical-align: -1px; }
+.g-amostra-entrada { background: var(--ok); }
+.g-amostra-saida { background: var(--perigo); }
+.g-amostra-linha { height: 3px; vertical-align: 3px; background: var(--texto); }
+
 @media screen and (max-width: 800px) {
   .e-app { display: block; }
 

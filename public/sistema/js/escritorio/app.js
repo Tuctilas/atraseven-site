@@ -5,6 +5,7 @@
  * que o admin marcou em Usuários); seção não liberada, aberta pelo endereço,
  * mostra "Sem permissão". No endereço vazio abre a tela inicial (Relatórios,
  * se estiver liberado, senão o primeiro módulo liberado).
+ * Caixa e Dashboard aparecem só para o admin (ficam fora de MODULO_DA_TELA).
  * No celular (até 800 px), o menu fica atrás do ☰ numa barra no topo, que mostra a seção atual; a gaveta fecha ao escolher, ao tocar fora e com Esc.
  * No rodapé do menu, "Sair" e "Sair de todos os computadores" (aoSair recebe o aviso da tela de entrada).
  */
@@ -20,10 +21,14 @@ import { TelaClientes, TelaCliente, TelaEquipamento } from "./clientes.js";
 import { TelaTecnicos, TelaTablets, TelaUsuarios } from "./cadastros.js";
 import { TelaTipos, TelaTipo } from "./tipos.js";
 import { TelaSite } from "./site.js";
+import { TelaCaixa } from "./caixa.js";
+import { TelaDashboard } from "./dashboard.js";
 import { BotaoTema } from "../tema.js";
 
 const MENU = [
   ["relatorios", "Relatórios"],
+  ["dashboard", "Dashboard"],
+  ["caixa", "Caixa"],
   ["clientes", "Clientes"],
   ["tecnicos", "Técnicos"],
   ["tipos", "Tipos e checklists"],
@@ -70,6 +75,10 @@ function tela(rota, sessao) {
       return html`<${TelaUsuarios} />`;
     case "site":
       return html`<${TelaSite} />`;
+    case "caixa":
+      return html`<${TelaCaixa} />`;
+    case "dashboard":
+      return html`<${TelaDashboard} />`;
     default:
       return html`<${TelaRelatorios} filtros=${rota.filtros ?? {}} />`;
   }
