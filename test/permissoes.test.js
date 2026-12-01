@@ -78,6 +78,10 @@ const ROTAS = [
   ["POST", "/api/site/fotos", M("site")],
   ["GET", "/api/site/versoes", M("site")],
   ["POST", "/api/site/versoes/1/restaurar", M("site")],
+  // Caixa: só o admin, sempre (não é módulo; nem a equipe com todos os módulos passa).
+  ["GET", "/api/caixa/categorias", A],
+  ["POST", "/api/caixa/categorias", A],
+  ["PATCH", "/api/caixa/categorias/1", A],
 ];
 
 const PADRAO = ["relatorios", "clientes"];
