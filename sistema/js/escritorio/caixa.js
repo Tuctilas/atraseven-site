@@ -86,9 +86,12 @@ function FaixaDoDia({ estado, categorias, aoMudar }) {
   }
 
   async function lancarAjuste() {
+    if (enviando) return;
     const { tipo, valor } = resultado.ajuste;
     const categoria = categorias.find((c) => c.tipo === tipo && c.nome === "Ajuste de caixa" && c.ativo);
     if (!categoria) return avisar('Crie ou ative a categoria "Ajuste de caixa" para lançar o ajuste.', "erro");
+    // Trava o botão enquanto envia: um duplo clique lançaria o ajuste (dinheiro) duas vezes.
+    setEnviando(true);
     try {
       await api.post("/api/caixa/lancamentos", { tipo, descricao: "Ajuste na abertura do caixa", valor, categoria_id: categoria.id, forma: "dinheiro", pago: true });
       avisar("Ajuste lançado.", "ok");
@@ -97,6 +100,7 @@ function FaixaDoDia({ estado, categorias, aoMudar }) {
     } catch (er) {
       avisar(er.message, "erro");
     }
+    setEnviando(false);
   }
 
   const abrindo = faixa.acao === "abrir";
@@ -117,7 +121,7 @@ function FaixaDoDia({ estado, categorias, aoMudar }) {
     </form>`}
     ${resultado &&
     html`<p class="cx-resultado" role="status">${resultado.titulo} ${textoDiferenca(resultado.diferenca)}.
-      ${resultado.ajuste && html` <button class="botao botao-pequeno" onClick=${lancarAjuste}>Lançar ajuste de ${reais(resultado.ajuste.valor)}</button>`}</p>`}
+      ${resultado.ajuste && html` <button class="botao botao-pequeno" disabled=${enviando} onClick=${lancarAjuste}>Lançar ajuste de ${reais(resultado.ajuste.valor)}</button>`}</p>`}
   </div>`;
 }
 
@@ -127,6 +131,7 @@ function Lancamentos({ categorias, podePagar, versao, aoMudarSaldo }) {
   const [filtros, setFiltros] = useState(inicial);
   const [pagina, setPagina] = useState(1);
   const [editando, setEditando] = useState(null); // null | { tipo } (novo) | lançamento
+  const [ocupado, setOcupado] = useState(false); // baixa, estorno ou exclusão em andamento: os botões da lista ficam travados
   const busca = { de: filtros.de, ate: filtros.ate, tipo: filtros.tipo, situacao: filtros.situacao, categoria: filtros.categoria, cliente: filtros.cliente?.id, pagina };
   const lista = useCarga(() => api.get(`/api/caixa/lancamentos${query(busca)}`), [JSON.stringify(busca), versao]);
 
@@ -135,12 +140,15 @@ function Lancamentos({ categorias, podePagar, versao, aoMudarSaldo }) {
     aoMudarSaldo();
   };
   async function fazer(acao, aviso) {
+    if (ocupado) return;
+    setOcupado(true);
     try {
       await acao();
       avisar(aviso, "ok");
     } catch (e) {
       avisar(e.message, "erro");
     }
+    setOcupado(false);
     atualizar();
   }
   async function salvar(corpo) {
@@ -209,14 +217,14 @@ function Lancamentos({ categorias, podePagar, versao, aoMudarSaldo }) {
           <td data-rotulo="Valor" class=${`cx-valor cx-${l.tipo}`}>${l.tipo === "saida" ? "− " : "+ "}${reais(l.valor)}</td>
           <td class="e-acoes-linha">
             ${a.baixa &&
-            html`<button class="botao botao-pequeno" disabled=${!podePagar} title=${podePagar ? undefined : "Abra o caixa de hoje para dar baixa"}
+            html`<button class="botao botao-pequeno" disabled=${!podePagar || ocupado} title=${podePagar ? undefined : "Abra o caixa de hoje para dar baixa"}
               onClick=${() => fazer(() => api.post(`/api/caixa/lancamentos/${l.id}/baixa`), "Baixa registrada.")}>Dar baixa</button>`}
             ${a.editar && html`<button class="botao botao-pequeno" onClick=${() => setEditando(l)}>Editar</button>`}
             ${a.estornar &&
-            html`<button class="botao botao-pequeno" onClick=${() =>
+            html`<button class="botao botao-pequeno" disabled=${ocupado} onClick=${() =>
               confirm("Estornar? O lançamento volta para a vencer e sai do saldo.") && fazer(() => api.post(`/api/caixa/lancamentos/${l.id}/estorno`), "Lançamento estornado.")}>Estornar</button>`}
             ${a.excluir &&
-            html`<button class="botao botao-pequeno" onClick=${() =>
+            html`<button class="botao botao-pequeno" disabled=${ocupado} onClick=${() =>
               confirm(`Excluir "${l.descricao}"?`) && fazer(() => api.del(`/api/caixa/lancamentos/${l.id}`), "Lançamento excluído.")}>Excluir</button>`}
           </td>
         </tr>`;
@@ -225,7 +233,7 @@ function Lancamentos({ categorias, podePagar, versao, aoMudarSaldo }) {
     <p class="cx-totais">
       <span class="cx-entrada">Entradas ${reais(dados.totais.entradas)}</span>
       <span class="cx-saida">Saídas ${reais(dados.totais.saidas)}</span>
-      <span>Resultado ${reais(dados.totais.entradas - dados.totais.saidas)}</span>
+      <span>${filtros.situacao ? "Resultado" : "Resultado (pagos e a vencer)"} ${reais(dados.totais.entradas - dados.totais.saidas)}</span>
     </p>
     <${Paginas} pagina=${pagina} total=${dados.total} porPagina=${dados.por_pagina} aoMudar=${setPagina} />`}
   </div>`;
