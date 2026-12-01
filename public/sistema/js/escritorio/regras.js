@@ -2,7 +2,7 @@
  * escritorio/regras.js | Regras de tela do escritório, sem DOM (testáveis):
  * próximo status, "não visto", totais, ordem do checklist, eventos, o que
  * cada sessão abre (módulos) e a tela inicial, e o convite, o link de nova
- * senha e os módulos da tela Usuários.
+ * senha, os módulos da tela Usuários e o resumo das liberações.
  */
 import { ROTULO_STATUS } from "../formato.js";
 
@@ -142,3 +142,17 @@ export function textosDoLink({ finalidade, nome, email, email_enviado }) {
  */
 export const avisoDeTroca = (conectado, dono) =>
   conectado && conectado !== dono ? `Você está conectado como ${conectado}. Ao salvar, entra como ${dono}.` : null;
+
+/**
+ * Texto do botão das liberações (Tablets e Usuários): "Nada liberado",
+ * "Tudo liberado", "Só {rótulo}" com um só marcado, ou "{n} de {total}
+ * liberados". Só conta as chaves que estão em `opcoes` ({ chave, rotulo }).
+ * Os rótulos do tablet são longos: por isso nunca junta dois nomes.
+ */
+export function resumoDeLiberacoes(marcados, opcoes) {
+  const ligadas = opcoes.filter((o) => marcados.includes(o.chave));
+  if (ligadas.length === 0) return "Nada liberado";
+  if (ligadas.length === opcoes.length) return "Tudo liberado";
+  if (ligadas.length === 1) return `Só ${ligadas[0].rotulo}`;
+  return `${ligadas.length} de ${opcoes.length} liberados`;
+}

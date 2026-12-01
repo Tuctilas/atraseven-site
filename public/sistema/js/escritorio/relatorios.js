@@ -70,12 +70,12 @@ export function TelaRelatorios({ filtros }) {
       <tbody>
         ${dados.relatorios.map(
           (r) => html`<tr key=${r.id} class=${naoVisto(r) ? "e-nao-visto" : ""}>
-            <td><a href=${`#/relatorios/${r.id}`}>${naoVisto(r) && html`<span class="e-ponto" title="Ainda não visto"></span>`}${r.numero_os}</a></td>
-            <td>${r.cliente_nome}</td>
-            <td>${nomeEquipamento(r)}</td>
-            <td><${SeloStatus} status=${r.status} /></td>
-            <td>${r.enviado_por_nome ?? r.atualizado_por_nome ?? r.criado_por_nome ?? "—"}</td>
-            <td title=${dataHora(r.atualizado_em)}>${haQuanto(r.atualizado_em)}</td>
+            <td data-rotulo="OS"><a href=${`#/relatorios/${r.id}`}>${naoVisto(r) && html`<span class="e-ponto" title="Ainda não visto"></span>`}${r.numero_os}</a></td>
+            <td data-rotulo="Cliente">${r.cliente_nome}</td>
+            <td data-rotulo="Equipamento">${nomeEquipamento(r)}</td>
+            <td data-rotulo="Status"><${SeloStatus} status=${r.status} /></td>
+            <td data-rotulo="Técnico">${r.enviado_por_nome ?? r.atualizado_por_nome ?? r.criado_por_nome ?? "—"}</td>
+            <td data-rotulo="Atualizado" title=${dataHora(r.atualizado_em)}>${haQuanto(r.atualizado_em)}</td>
           </tr>`
         )}
       </tbody>

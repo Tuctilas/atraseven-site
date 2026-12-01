@@ -5,6 +5,7 @@
  * que o admin marcou em Usuários); seção não liberada, aberta pelo endereço,
  * mostra "Sem permissão". No endereço vazio abre a tela inicial (Relatórios,
  * se estiver liberado, senão o primeiro módulo liberado).
+ * No celular (até 800 px), o menu fica atrás do ☰ numa barra no topo, que mostra a seção atual; a gaveta fecha ao escolher, ao tocar fora e com Esc.
  * No rodapé do menu, "Sair" e "Sair de todos os computadores" (aoSair recebe o aviso da tela de entrada).
  */
 import { html, useState, useEffect, useRef } from "../preact.js";
@@ -82,6 +83,22 @@ export function AppEscritorio({ sessao, aoSair }) {
   const verRelatorios = podeAbrir("relatorios", sessao);
   const [naoVistos, setNaoVistos] = useState(0);
   const ultimaContagem = useRef(0);
+  // Gaveta do menu no celular (no PC o menu lateral está sempre à vista).
+  const [menuAberto, setMenuAberto] = useState(false);
+  const botaoMenu = useRef(null);
+  // Escolher um item troca o endereço: a gaveta fecha.
+  useEffect(() => setMenuAberto(false), [location.hash]);
+  useEffect(() => {
+    if (!menuAberto) return undefined;
+    const tecla = (e) => {
+      if (e.key === "Escape") {
+        setMenuAberto(false);
+        botaoMenu.current?.focus();
+      }
+    };
+    document.addEventListener("keydown", tecla);
+    return () => document.removeEventListener("keydown", tecla);
+  }, [menuAberto]);
 
   // Conta a cada troca de tela e quando um relatório é aberto (evento
   // "contagem"). De minuto em minuto, só com a aba visível e alguém mexendo
@@ -139,11 +156,21 @@ export function AppEscritorio({ sessao, aoSair }) {
   }
 
   const secao = SECAO[rota.nome] ?? rota.nome;
-  return html`<div class="e-app">
-    <nav class="e-menu nao-imprimir" aria-label="Menu do escritório">
+  const rotuloSecao = MENU.find(([chave]) => chave === secao)?.[1] ?? "Escritório";
+  const rotuloBotao = `${menuAberto ? "Fechar" : "Abrir"} menu${naoVistos > 0 ? ` (${naoVistos} não vistos)` : ""}`;
+  return html`<div class=${`e-app ${menuAberto ? "e-menu-aberto" : ""}`}>
+    <header class="e-barra-celular nao-imprimir">
+      <span class="e-marca-celular" aria-hidden="true"><img class="logo-claro" src="./icones/logo-marca.svg" alt="" width="30" height="28" /><img class="logo-escuro" src="./icones/logo-marca-escuro.svg" alt="" width="30" height="28" /></span>
+      <span class="e-barra-titulo">${rotuloSecao}</span>
+      <button type="button" ref=${botaoMenu} class="botao e-botao-menu" aria-expanded=${menuAberto ? "true" : "false"} aria-controls="menu-escritorio" aria-label=${rotuloBotao} onClick=${() => setMenuAberto(!menuAberto)}>
+        <span aria-hidden="true">${menuAberto ? "✕" : "☰"}</span>${naoVistos > 0 && html`<span class="selo" aria-hidden="true">${naoVistos}</span>`}
+      </button>
+    </header>
+    ${menuAberto && html`<div class="e-menu-fundo" aria-hidden="true" onClick=${() => setMenuAberto(false)}></div>`}
+    <nav id="menu-escritorio" class="e-menu nao-imprimir" aria-label="Menu do escritório">
       <div class="marca e-marca"><img class="logo-claro" src="./icones/logo-marca.svg" alt="" width="39" height="36" /><img class="logo-escuro" src="./icones/logo-marca-escuro.svg" alt="" width="39" height="36" /><span>ATRA <b>SEVEN</b></span></div>
       ${MENU.filter(([chave]) => podeAbrir(chave, sessao)).map(
-        ([chave, rotulo]) => html`<a key=${chave} class=${`e-menu-item ${secao === chave ? "e-menu-atual" : ""}`} aria-current=${secao === chave ? "page" : undefined} href=${`#/${chave}`}>
+        ([chave, rotulo]) => html`<a key=${chave} class=${`e-menu-item ${secao === chave ? "e-menu-atual" : ""}`} aria-current=${secao === chave ? "page" : undefined} href=${`#/${chave}`} onClick=${() => setMenuAberto(false)}>
           ${rotulo}${chave === "relatorios" && naoVistos > 0 && html` <span class="selo" title="Enviados ainda não vistos">${naoVistos}</span>`}
         </a>`
       )}
