@@ -5,12 +5,16 @@
  * forma, vencimento e observação; valor e tipo, e excluir, só depois de
  * estornar. Pago num dia de caixa já fechado fica travado até reabrir o dia.
  * O cliente vem do cadastro (só leitura). Tudo vai para caixa_eventos.
+ * Cada regra é conferida antes e repetida no WHERE da própria escrita, com o
+ * evento no mesmo batch: se outro pedido mudou o lançamento ou o dia no meio
+ * (duplo clique, PC e celular), a escrita não acha a linha, nada é gravado e
+ * a resposta é 409 com o motivo relido do banco.
  */
 import { json, lerJson, agoraIso, ErroHttp } from "../http.js";
 import { texto, opcao, booleano, presente, dataIso, numero, idDaRota, pagina, erroCampo } from "../validar.js";
 import { stmtAtualizar } from "../db.js";
 import { TIPOS, FORMAS, hojeBrasilia, periodoDoMes, situacaoVisivel, reais, lerCentavos } from "../caixa-regras.js";
-import { exigirDiaDeHoje, stmtEvento } from "../caixa-db.js";
+import { exigirDiaDeHoje, gravarComEvento, ID_DO_INSERT } from "../caixa-db.js";
 
 const ADMIN = ["admin"];
 const POR_PAGINA = 50;
@@ -40,6 +44,11 @@ async function buscar(env, id) {
 const conflito = (mensagem, codigo) => new ErroHttp(409, mensagem, { codigo });
 const diaFechado = () => conflito("Este lançamento foi pago num dia de caixa já fechado. Reabra o dia para mexer nele.", "dia_fechado");
 const jaPago = () => conflito("Lançamento já pago. Estorne antes de mudar o valor ou o tipo, ou de excluir.", "ja_pago");
+const semDiaAberto = () => conflito("Abra o caixa de hoje antes de registrar um pagamento.", "sem_dia_aberto");
+/** Lançamento pago num dia de caixa ainda aberto (a guarda das escritas em pagos). */
+const PAGO_EM_DIA_ABERTO = "situacao = 'pago' AND dia_id IN (SELECT id FROM caixa_dias WHERE fechado_em IS NULL)";
+const COLUNAS = "tipo, descricao, valor, categoria_id, cliente_id, forma, vencimento, situacao, pago_em, dia_id, observacao, criado_por, criado_em, atualizado_em";
+const MARCAS = COLUNAS.split(", ").map(() => "?").join(", ");
 
 /** Os campos do corpo. parcial (PATCH): só os que vieram, e o vencimento, se vier, não pode ser vazio. */
 function lerCampos(dados, { parcial }) {
@@ -144,16 +153,19 @@ export function registrar(add) {
     await conferirCliente(env, v.cliente_id);
     const dia = pago ? await exigirDiaDeHoje(env, hoje) : null;
     const agora = agoraIso();
-    const novo = await env.DB.prepare(
-      `INSERT INTO caixa_lancamentos (tipo, descricao, valor, categoria_id, cliente_id, forma, vencimento, situacao, pago_em, dia_id, observacao, criado_por, criado_em, atualizado_em)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`
-    ).bind(
+    const valores = [
       v.tipo, v.descricao, v.valor, v.categoria_id, v.cliente_id, v.forma, v.vencimento,
-      pago ? "pago" : "a_vencer", pago ? hoje : null, dia?.id ?? null, v.observacao, sessao.refId, agora, agora
-    ).first();
+      pago ? "pago" : "a_vencer", pago ? hoje : null, dia?.id ?? null, v.observacao, sessao.refId, agora, agora,
+    ];
+    // Pago: só entra se o dia ainda estiver aberto na hora de gravar.
+    const inserir = pago
+      ? env.DB.prepare(`INSERT INTO caixa_lancamentos (${COLUNAS}) SELECT ${MARCAS} FROM caixa_dias WHERE id = ? AND fechado_em IS NULL RETURNING id`)
+        .bind(...valores, dia.id)
+      : env.DB.prepare(`INSERT INTO caixa_lancamentos (${COLUNAS}) VALUES (${MARCAS}) RETURNING id`).bind(...valores);
     const detalhe = `${v.tipo === "entrada" ? "Entrada" : "Saída"} de ${reais(v.valor)}${pago ? " (paga)" : ""}`;
-    await stmtEvento(env, { alvo: "lancamento", alvoId: novo.id, acao: "criado", detalhe, usuarioId: sessao.refId }).run();
-    return json(await buscar(env, novo.id), 201);
+    const criado = await gravarComEvento(env, inserir, { alvo: "lancamento", alvoId: ID_DO_INSERT, acao: "criado", detalhe, usuarioId: sessao.refId });
+    if (criado.results.length === 0) throw semDiaAberto();
+    return json(await buscar(env, criado.results[0].id), 201);
   });
 
   add("PATCH", "/api/caixa/lancamentos/:id", ADMIN, async ({ request, env, params, sessao }) => {
@@ -170,10 +182,16 @@ export function registrar(add) {
     if (mudou("cliente_id")) await conferirCliente(env, v.cliente_id);
     const detalhe = mudou("valor") ? `${reais(atual.valor)} → ${reais(v.valor)}` : null;
     v.atualizado_em = agoraIso();
-    await env.DB.batch([
-      stmtAtualizar(env, "caixa_lancamentos", id, v),
-      stmtEvento(env, { alvo: "lancamento", alvoId: id, acao: "editado", detalhe, usuarioId: sessao.refId }),
-    ]);
+    const condicao = atual.situacao === "pago" ? PAGO_EM_DIA_ABERTO : "situacao = 'a_vencer'";
+    const editou = await gravarComEvento(env, stmtAtualizar(env, "caixa_lancamentos", id, v, condicao), {
+      alvo: "lancamento", alvoId: id, acao: "editado", detalhe, usuarioId: sessao.refId,
+    });
+    if (editou.meta.changes === 0) {
+      const agora = await buscar(env, id);
+      if (agora.travado) throw diaFechado();
+      if (agora.situacao === "pago") throw jaPago();
+      throw conflito("Este lançamento foi estornado enquanto você editava. Confira e salve de novo.", "lancamento_mudou");
+    }
     return json(await buscar(env, id));
   });
 
@@ -182,10 +200,11 @@ export function registrar(add) {
     const atual = await buscar(env, id);
     if (atual.travado) throw diaFechado();
     if (atual.situacao === "pago") throw jaPago();
-    await env.DB.batch([
-      env.DB.prepare("DELETE FROM caixa_lancamentos WHERE id = ? AND situacao = 'a_vencer'").bind(id),
-      stmtEvento(env, { alvo: "lancamento", alvoId: id, acao: "excluido", detalhe: `${atual.descricao} · ${reais(atual.valor)}`, usuarioId: sessao.refId }),
-    ]);
+    const excluiu = await gravarComEvento(env, env.DB.prepare("DELETE FROM caixa_lancamentos WHERE id = ? AND situacao = 'a_vencer'").bind(id), {
+      alvo: "lancamento", alvoId: id, acao: "excluido", detalhe: `${atual.descricao} · ${reais(atual.valor)}`, usuarioId: sessao.refId,
+    });
+    // Outro pedido já excluiu: o buscar responde 404. Foi pago no meio: 409.
+    if (excluiu.meta.changes === 0) throw (await buscar(env, id)).travado ? diaFechado() : jaPago();
     return json({ ok: true });
   });
 
@@ -195,11 +214,19 @@ export function registrar(add) {
     if (atual.situacao === "pago") throw conflito("Este lançamento já está pago.", "ja_pago");
     const hoje = hojeBrasilia();
     const dia = await exigirDiaDeHoje(env, hoje);
-    await env.DB.batch([
-      env.DB.prepare("UPDATE caixa_lancamentos SET situacao = 'pago', pago_em = ?, dia_id = ?, atualizado_em = ? WHERE id = ? AND situacao = 'a_vencer'")
-        .bind(hoje, dia.id, agoraIso(), id),
-      stmtEvento(env, { alvo: "lancamento", alvoId: id, acao: "baixa", detalhe: reais(atual.valor), usuarioId: sessao.refId }),
-    ]);
+    const pagou = await gravarComEvento(
+      env,
+      env.DB.prepare(
+        `UPDATE caixa_lancamentos SET situacao = 'pago', pago_em = ?, dia_id = ?, atualizado_em = ?
+         WHERE id = ? AND situacao = 'a_vencer' AND EXISTS (SELECT 1 FROM caixa_dias WHERE id = ? AND fechado_em IS NULL)`
+      ).bind(hoje, dia.id, agoraIso(), id, dia.id),
+      { alvo: "lancamento", alvoId: id, acao: "baixa", detalhe: reais(atual.valor), usuarioId: sessao.refId }
+    );
+    if (pagou.meta.changes === 0) {
+      if ((await buscar(env, id)).situacao === "pago") throw conflito("Este lançamento já está pago.", "ja_pago");
+      await exigirDiaDeHoje(env, hoje);
+      throw semDiaAberto();
+    }
     return json(await buscar(env, id));
   });
 
@@ -208,11 +235,16 @@ export function registrar(add) {
     const atual = await buscar(env, id);
     if (atual.situacao !== "pago") throw conflito("Este lançamento ainda não foi pago.", "nao_pago");
     if (atual.travado) throw diaFechado();
-    await env.DB.batch([
-      env.DB.prepare("UPDATE caixa_lancamentos SET situacao = 'a_vencer', pago_em = NULL, dia_id = NULL, atualizado_em = ? WHERE id = ? AND situacao = 'pago'")
+    const estornou = await gravarComEvento(
+      env,
+      env.DB.prepare(`UPDATE caixa_lancamentos SET situacao = 'a_vencer', pago_em = NULL, dia_id = NULL, atualizado_em = ? WHERE id = ? AND ${PAGO_EM_DIA_ABERTO}`)
         .bind(agoraIso(), id),
-      stmtEvento(env, { alvo: "lancamento", alvoId: id, acao: "estorno", detalhe: reais(atual.valor), usuarioId: sessao.refId }),
-    ]);
+      { alvo: "lancamento", alvoId: id, acao: "estorno", detalhe: reais(atual.valor), usuarioId: sessao.refId }
+    );
+    if (estornou.meta.changes === 0) {
+      if ((await buscar(env, id)).situacao !== "pago") throw conflito("Este lançamento ainda não foi pago.", "nao_pago");
+      throw diaFechado();
+    }
     return json(await buscar(env, id));
   });
 }

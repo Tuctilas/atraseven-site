@@ -1,22 +1,48 @@
 /**
  * caixa-db.js | Consultas que mais de uma rota do caixa usa: o saldo, o dia
- * de caixa aberto e o registro de cada ação em caixa_eventos.
+ * de caixa aberto e o registro de cada ação em caixa_eventos (no mesmo batch
+ * da escrita, e só quando ela mudou alguma coisa).
  */
 import { ErroHttp, agoraIso } from "./http.js";
 import { dataBr } from "./caixa-regras.js";
 
-/** Saldo do caixa: entradas pagas menos saídas pagas, de todas as datas. Linha { saldo }. */
-export const stmtSaldo = (env) =>
-  env.DB.prepare("SELECT COALESCE(SUM(CASE WHEN tipo = 'entrada' THEN valor ELSE -valor END), 0) AS saldo FROM caixa_lancamentos WHERE situacao = 'pago'");
+/** Saldo do caixa: entradas pagas menos saídas pagas, de todas as datas (também serve de subconsulta). */
+export const SQL_SALDO = "SELECT COALESCE(SUM(CASE WHEN tipo = 'entrada' THEN valor ELSE -valor END), 0) AS saldo FROM caixa_lancamentos WHERE situacao = 'pago'";
+
+/** Linha { saldo }. */
+export const stmtSaldo = (env) => env.DB.prepare(SQL_SALDO);
 
 export async function saldoAtual(env) {
   return (await stmtSaldo(env).first()).saldo;
 }
 
-/** Linha de caixa_eventos: quem fez o quê (criado, editado, baixa, estorno, excluido, aberto, fechado, reaberto). */
-export const stmtEvento = (env, { alvo, alvoId, acao, detalhe = null, usuarioId }) =>
-  env.DB.prepare("INSERT INTO caixa_eventos (alvo, alvo_id, acao, detalhe, usuario_id, criado_em) VALUES (?, ?, ?, ?, ?, ?)")
-    .bind(alvo, alvoId, acao, detalhe, usuarioId, agoraIso());
+/** alvoId do evento que vai no batch logo depois de um INSERT: o id da linha que ele acabou de criar. */
+export const ID_DO_INSERT = Symbol("last_insert_rowid()");
+
+/**
+ * Linha de caixa_eventos: quem fez o quê (criado, editado, baixa, estorno,
+ * excluido, aberto, fechado, reaberto). Para ir no mesmo DB.batch logo depois
+ * da escrita: seMudou grava só se ela mudou exatamente uma linha (changes() = 1;
+ * a escrita com a guarda no WHERE que não achou linha não deixa evento), e
+ * alvoId: ID_DO_INSERT usa o id da linha que o INSERT anterior criou.
+ */
+export function stmtEvento(env, { alvo, alvoId, acao, detalhe = null, usuarioId, seMudou = false }) {
+  const doInsert = alvoId === ID_DO_INSERT;
+  return env.DB.prepare(
+    `INSERT INTO caixa_eventos (alvo, alvo_id, acao, detalhe, usuario_id, criado_em) SELECT ?, ${doInsert ? "last_insert_rowid()" : "?"}, ?, ?, ?, ?${seMudou ? " WHERE changes() = 1" : ""}`
+  ).bind(alvo, ...(doInsert ? [] : [alvoId]), acao, detalhe, usuarioId, agoraIso());
+}
+
+/**
+ * Escrita (com a guarda no próprio WHERE) e o evento, no mesmo batch; o evento
+ * só entra se a escrita mudou uma linha. Devolve o resultado da escrita: quem
+ * chama olha meta.changes (ou results, num INSERT … RETURNING) e, se for 0,
+ * responde 409.
+ */
+export async function gravarComEvento(env, escrita, evento) {
+  const [resultado] = await env.DB.batch([escrita, stmtEvento(env, { ...evento, seMudou: true })]);
+  return resultado;
+}
 
 /** O dia de caixa aberto (fechado_em nulo), o mais recente; null se não houver. */
 export const diaAberto = (env) =>

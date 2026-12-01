@@ -3,13 +3,15 @@
  * Ao abrir e ao fechar, o admin informa o dinheiro contado; o esperado é o
  * saldo do sistema naquele momento, e a diferença (contado − esperado) fica
  * na resposta. Só um dia fica aberto por vez. Reabrir vale só para o dia mais
- * recente e fica registrado em caixa_eventos.
+ * recente e fica registrado em caixa_eventos. As regras ficam também no WHERE
+ * da própria escrita: duplo clique ou PC e celular ao mesmo tempo não fecham
+ * nem reabrem duas vezes, e o evento só é gravado quando algo mudou.
  */
 import { json, lerJson, agoraIso, ErroHttp } from "../http.js";
 import { idDaRota, pagina } from "../validar.js";
 import { primeiroOu404 } from "../db.js";
 import { hojeBrasilia, lerContado, reais, dataBr } from "../caixa-regras.js";
-import { saldoAtual, diaAberto, stmtEvento } from "../caixa-db.js";
+import { saldoAtual, diaAberto, gravarComEvento, ID_DO_INSERT, SQL_SALDO } from "../caixa-db.js";
 
 const ADMIN = ["admin"];
 const POR_PAGINA = 30;
@@ -30,6 +32,26 @@ const buscarDia = async (env, id) =>
   comDiferencas(await primeiroOu404(env, `SELECT ${CAMPOS} ${DE} WHERE d.id = ?`, [id], "Dia não encontrado."));
 
 const conflito = (mensagem, codigo) => new ErroHttp(409, mensagem, { codigo });
+const ultimoDia = (env) => env.DB.prepare("SELECT id FROM caixa_dias ORDER BY data DESC LIMIT 1").first();
+
+/** Há um dia aberto: o 409 de abrir (hoje já aberto ou um dia anterior esquecido aberto), ou null. */
+async function impedeAbrir(env, hoje) {
+  const aberto = await diaAberto(env);
+  if (!aberto) return null;
+  return aberto.data === hoje
+    ? conflito("O caixa de hoje já está aberto.", "dia_ja_aberto")
+    : conflito(`O caixa de ${dataBr(aberto.data)} ficou aberto. Feche aquele dia antes de abrir o de hoje.`, "dia_anterior_aberto");
+}
+
+/** Por que este dia não pode ser reaberto agora (o 409), ou null se pode. */
+async function impedeReabrir(env, dia) {
+  if ((await ultimoDia(env)).id !== dia.id) return conflito("Só dá para reabrir o dia mais recente.", "nao_e_o_ultimo_dia");
+  if (!dia.fechado_em) return conflito("Este dia já está aberto.", "dia_ja_aberto");
+  const aberto = await diaAberto(env);
+  if (aberto) return conflito(`O caixa de ${dataBr(aberto.data)} ficou aberto. Feche aquele dia antes de reabrir este.`, "dia_anterior_aberto");
+  return null;
+}
+
 const diaDaData = (env, data) => env.DB.prepare("SELECT id FROM caixa_dias WHERE data = ?").bind(data).first();
 
 export function registrar(add) {
@@ -42,26 +64,29 @@ export function registrar(add) {
   add("POST", "/api/caixa/dia/abrir", ADMIN, async ({ request, env, sessao }) => {
     const contado = lerContado(await lerJson(request));
     const hoje = hojeBrasilia();
-    const aberto = await diaAberto(env);
-    if (aberto) {
-      throw aberto.data === hoje
-        ? conflito("O caixa de hoje já está aberto.", "dia_ja_aberto")
-        : conflito(`O caixa de ${dataBr(aberto.data)} ficou aberto. Feche aquele dia antes de abrir o de hoje.`, "dia_anterior_aberto");
-    }
+    const impede = await impedeAbrir(env, hoje);
+    if (impede) throw impede;
     if (await diaDaData(env, hoje)) throw conflito("O caixa de hoje já foi fechado. Para mexer nele, reabra o dia.", "dia_ja_fechado");
     const esperado = await saldoAtual(env);
-    let novo;
+    let inserido;
     try {
-      novo = await env.DB.prepare(
-        "INSERT INTO caixa_dias (data, abertura_esperado, abertura_contado, aberto_por, aberto_em) VALUES (?, ?, ?, ?, ?) RETURNING id"
-      ).bind(hoje, esperado, contado, sessao.refId, agoraIso()).first();
+      // O dia e o evento no mesmo batch: o UNIQUE da data desfaz os dois. O
+      // NOT EXISTS barra abrir enquanto outro pedido reabriu um dia no meio.
+      inserido = await gravarComEvento(
+        env,
+        env.DB.prepare(
+          `INSERT INTO caixa_dias (data, abertura_esperado, abertura_contado, aberto_por, aberto_em)
+           SELECT ?, ?, ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM caixa_dias WHERE fechado_em IS NULL) RETURNING id`
+        ).bind(hoje, esperado, contado, sessao.refId, agoraIso()),
+        { alvo: "dia", alvoId: ID_DO_INSERT, acao: "aberto", detalhe: `contado ${reais(contado)} · esperado ${reais(esperado)}`, usuarioId: sessao.refId }
+      );
     } catch (erro) {
       // Dois cliques ao mesmo tempo: o segundo bate no UNIQUE da data.
       if (/UNIQUE/.test(erro?.message)) throw conflito("O caixa de hoje já está aberto.", "dia_ja_aberto");
       throw erro;
     }
-    await stmtEvento(env, { alvo: "dia", alvoId: novo.id, acao: "aberto", detalhe: `contado ${reais(contado)} · esperado ${reais(esperado)}`, usuarioId: sessao.refId }).run();
-    return json(await buscarDia(env, novo.id), 201);
+    if (inserido.results.length === 0) throw (await impedeAbrir(env, hoje)) ?? conflito("O caixa de hoje já está aberto.", "dia_ja_aberto");
+    return json(await buscarDia(env, inserido.results[0].id), 201);
   });
 
   add("POST", "/api/caixa/dia/fechar", ADMIN, async ({ request, env, sessao }) => {
@@ -69,11 +94,21 @@ export function registrar(add) {
     const aberto = await diaAberto(env);
     if (!aberto) throw conflito("Não há caixa aberto para fechar.", "sem_dia_aberto");
     const esperado = await saldoAtual(env);
-    await env.DB.batch([
-      env.DB.prepare("UPDATE caixa_dias SET fechamento_esperado = ?, fechamento_contado = ?, fechado_por = ?, fechado_em = ? WHERE id = ? AND fechado_em IS NULL")
-        .bind(esperado, contado, sessao.refId, agoraIso(), aberto.id),
-      stmtEvento(env, { alvo: "dia", alvoId: aberto.id, acao: "fechado", detalhe: `contado ${reais(contado)} · esperado ${reais(esperado)}`, usuarioId: sessao.refId }),
-    ]);
+    // O saldo é conferido de novo na gravação: um pagamento que entrou no meio
+    // deixaria o esperado gravado errado.
+    const fechou = await gravarComEvento(
+      env,
+      env.DB.prepare(
+        `UPDATE caixa_dias SET fechamento_esperado = ?, fechamento_contado = ?, fechado_por = ?, fechado_em = ?
+         WHERE id = ? AND fechado_em IS NULL AND (${SQL_SALDO}) = ?`
+      ).bind(esperado, contado, sessao.refId, agoraIso(), aberto.id, esperado),
+      { alvo: "dia", alvoId: aberto.id, acao: "fechado", detalhe: `contado ${reais(contado)} · esperado ${reais(esperado)}`, usuarioId: sessao.refId }
+    );
+    if (fechou.meta.changes === 0) {
+      // Outro pedido fechou o dia, ou pagou/estornou algo, entre a leitura e a gravação.
+      if ((await diaAberto(env))?.id !== aberto.id) throw conflito("Não há caixa aberto para fechar.", "sem_dia_aberto");
+      throw conflito("O saldo mudou enquanto você fechava o caixa. Confira e feche de novo.", "saldo_mudou");
+    }
     return json(await buscarDia(env, aberto.id));
   });
 
@@ -89,15 +124,20 @@ export function registrar(add) {
   add("POST", "/api/caixa/dias/:id/reabrir", ADMIN, async ({ env, params, sessao }) => {
     const id = idDaRota(params.id);
     const dia = await buscarDia(env, id);
-    const ultimo = await env.DB.prepare("SELECT id FROM caixa_dias ORDER BY data DESC LIMIT 1").first();
-    if (ultimo.id !== id) throw conflito("Só dá para reabrir o dia mais recente.", "nao_e_o_ultimo_dia");
-    if (!dia.fechado_em) throw conflito("Este dia já está aberto.", "dia_ja_aberto");
-    await env.DB.batch([
+    const impede = await impedeReabrir(env, dia);
+    if (impede) throw impede;
+    const reabriu = await gravarComEvento(
+      env,
       env.DB.prepare(
-        "UPDATE caixa_dias SET fechamento_esperado = NULL, fechamento_contado = NULL, fechado_por = NULL, fechado_em = NULL, reaberturas = reaberturas + 1 WHERE id = ?"
+        `UPDATE caixa_dias SET fechamento_esperado = NULL, fechamento_contado = NULL, fechado_por = NULL, fechado_em = NULL, reaberturas = reaberturas + 1
+         WHERE id = ? AND fechado_em IS NOT NULL
+           AND NOT EXISTS (SELECT 1 FROM caixa_dias WHERE fechado_em IS NULL)
+           AND id = (SELECT id FROM caixa_dias ORDER BY data DESC LIMIT 1)`
       ).bind(id),
-      stmtEvento(env, { alvo: "dia", alvoId: id, acao: "reaberto", detalhe: `estava fechado com ${reais(dia.fechamento_contado)}`, usuarioId: sessao.refId }),
-    ]);
+      { alvo: "dia", alvoId: id, acao: "reaberto", detalhe: `estava fechado com ${reais(dia.fechamento_contado)}`, usuarioId: sessao.refId }
+    );
+    // O estado mudou entre a leitura e a gravação: relê para dizer o porquê.
+    if (reabriu.meta.changes === 0) throw (await impedeReabrir(env, await buscarDia(env, id))) ?? conflito("Este dia já está aberto.", "dia_ja_aberto");
     return json(await buscarDia(env, id));
   });
 }

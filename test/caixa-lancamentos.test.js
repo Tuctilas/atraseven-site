@@ -30,6 +30,21 @@ const listar = async (busca = "") => (await chamar("GET", `/api/caixa/lancamento
 const novoCliente = async () =>
   (await chamar("POST", "/api/clientes", { corpo: { nome: "Mineradora Alfa", cnpj: "00.000.000/0001-00" }, cookie: admin })).dados.id;
 
+/** As ações registradas em caixa_eventos para um lançamento, na ordem. */
+async function acoesDo(id) {
+  const { results } = await env.DB.prepare("SELECT acao FROM caixa_eventos WHERE alvo = 'lancamento' AND alvo_id = ? ORDER BY id").bind(id).all();
+  return results.map((e) => e.acao);
+}
+/** Todos os eventos do caixa, na ordem em que foram gravados, como "alvo:acao". */
+async function linhaDoTempo() {
+  const { results } = await env.DB.prepare("SELECT alvo, acao FROM caixa_eventos ORDER BY id").all();
+  return results.map((e) => `${e.alvo}:${e.acao}`);
+}
+/** a aconteceu, e antes de b (ou b não aconteceu). */
+const antes = (lista, a, b) => lista.includes(a) && (!lista.includes(b) || lista.indexOf(a) < lista.indexOf(b));
+const status = (respostas) => respostas.map((r) => r.status).sort();
+const codigoDo409 = (respostas) => respostas.find((r) => r.status === 409)?.dados.codigo;
+
 describe("caixa: lançamentos", () => {
   it("cria a vencer (vencimento padrão: hoje) com categoria e cliente", async () => {
     const clienteId = await novoCliente();
@@ -130,6 +145,65 @@ describe("caixa: lançamentos", () => {
     expect(results[1].detalhe).toBe("R$ 1.500,00 → R$ 99,00");
   });
 
+  it("pago na criação com o caixa de hoje já fechado é 409 e não grava lançamento nem evento", async () => {
+    await abrir();
+    await fechar(0);
+    const r = await entrada({ pago: true });
+    expect(r.status).toBe(409);
+    expect(r.dados.codigo).toBe("sem_dia_aberto");
+    expect((await env.DB.prepare("SELECT COUNT(*) AS n FROM caixa_lancamentos").first()).n).toBe(0);
+    expect((await env.DB.prepare("SELECT COUNT(*) AS n FROM caixa_eventos WHERE alvo = 'lancamento'").first()).n).toBe(0);
+  });
+
+  it("criar grava o evento com o id do lançamento novo (a vencer e pago)", async () => {
+    await abrir();
+    const aVencer = (await entrada()).dados;
+    const pago = (await entrada({ pago: true })).dados;
+    expect(await acoesDo(aVencer.id)).toEqual(["criado"]);
+    expect(await acoesDo(pago.id)).toEqual(["criado"]);
+  });
+
+  it("baixa duas vezes, seguidas ou ao mesmo tempo: a segunda é 409 ja_pago e só um evento", async () => {
+    await abrir();
+    const a = (await entrada()).dados;
+    expect((await acao(a.id, "baixa")).status).toBe(200);
+    expect((await acao(a.id, "baixa")).dados.codigo).toBe("ja_pago");
+    expect(await acoesDo(a.id)).toEqual(["criado", "baixa"]);
+
+    const b = (await entrada()).dados;
+    const juntos = await Promise.all([acao(b.id, "baixa"), acao(b.id, "baixa")]);
+    expect(status(juntos)).toEqual([200, 409]);
+    expect(codigoDo409(juntos)).toBe("ja_pago");
+    expect(await acoesDo(b.id)).toEqual(["criado", "baixa"]);
+  });
+
+  it("estorno duas vezes, seguidas ou ao mesmo tempo: a segunda é 409 nao_pago e só um evento", async () => {
+    await abrir();
+    const a = (await entrada({ pago: true })).dados;
+    expect((await acao(a.id, "estorno")).status).toBe(200);
+    expect((await acao(a.id, "estorno")).dados.codigo).toBe("nao_pago");
+    expect(await acoesDo(a.id)).toEqual(["criado", "estorno"]);
+
+    const b = (await entrada({ pago: true })).dados;
+    const juntos = await Promise.all([acao(b.id, "estorno"), acao(b.id, "estorno")]);
+    expect(status(juntos)).toEqual([200, 409]);
+    expect(codigoDo409(juntos)).toBe("nao_pago");
+    expect(await acoesDo(b.id)).toEqual(["criado", "estorno"]);
+  });
+
+  it("excluir duas vezes, seguidas ou ao mesmo tempo: a segunda não acha o lançamento e só um evento", async () => {
+    // Os dois criados antes: sem AUTOINCREMENT, o id de um excluído volta a ser usado.
+    const a = (await entrada()).dados;
+    const b = (await entrada()).dados;
+    expect((await excluir(a.id)).status).toBe(200);
+    expect((await excluir(a.id)).status).toBe(404);
+    expect(await acoesDo(a.id)).toEqual(["criado", "excluido"]);
+
+    const juntos = await Promise.all([excluir(b.id), excluir(b.id)]);
+    expect(status(juntos)).toEqual([200, 404]);
+    expect(await acoesDo(b.id)).toEqual(["criado", "excluido"]);
+  });
+
   it("lista: período (padrão: o mês atual), filtros, totais e ordem", async () => {
     const clienteId = await novoCliente();
     const h = hoje();
@@ -159,4 +233,116 @@ describe("caixa: lançamentos", () => {
       expect((await chamar("GET", `/api/caixa/lancamentos${busca}`, { cookie: admin })).status, busca).toBe(400);
     }
   });
+});
+
+/**
+ * Corridas: dois pedidos ao mesmo tempo, com o segundo começando depois de n
+ * consultas ao banco. Cada n dá uma ordem diferente entre a leitura e a
+ * escrita de um e de outro; com o código antigo algumas dessas ordens pagavam
+ * num dia fechado ou mudavam o valor de um pago. Em qualquer ordem, o que vale
+ * é: ou o segundo entrou antes (e o evento dele vem antes), ou é 409 e nada muda.
+ */
+describe("caixa: lançamentos ao mesmo tempo que outra gravação", () => {
+  const depoisDe = async (n, fazer) => {
+    for (let i = 0; i < n; i++) await env.DB.prepare("SELECT 1").first();
+    return fazer();
+  };
+  /** O fechamento ou passou com o esperado certo (o saldo final), ou foi 409 porque o saldo mudou no meio. */
+  const conferirFechamento = async (fechou) => {
+    const saldo = (await chamar("GET", "/api/caixa/dia", { cookie: admin })).dados.saldo;
+    if (fechou.status === 200) expect(fechou.dados.fechamento_esperado).toBe(saldo);
+    else expect([fechou.status, fechou.dados.codigo]).toEqual([409, "saldo_mudou"]);
+  };
+  const situacaoDe = async (id) => (await env.DB.prepare("SELECT situacao, valor, descricao FROM caixa_lancamentos WHERE id = ?").bind(id).first());
+
+  for (const n of [0, 1, 2, 3]) {
+    it(`baixa ${n} consultas depois do fechamento: não paga num dia fechado`, async () => {
+      await abrir();
+      const l = (await entrada()).dados;
+      const [fechou, baixa] = await Promise.all([fechar(0), depoisDe(n, () => acao(l.id, "baixa"))]);
+      await conferirFechamento(fechou);
+      if (baixa.status === 200) {
+        expect((await situacaoDe(l.id)).situacao).toBe("pago");
+        expect(antes(await linhaDoTempo(), "lancamento:baixa", "dia:fechado")).toBe(true);
+      } else {
+        expect(baixa.status).toBe(409);
+        expect(baixa.dados.codigo).toBe("sem_dia_aberto");
+        expect((await situacaoDe(l.id)).situacao).toBe("a_vencer");
+        expect(await acoesDo(l.id)).toEqual(["criado"]);
+      }
+    });
+
+    it(`fechar ${n} consultas depois de uma baixa: o esperado do fechamento conta o que foi pago antes dele`, async () => {
+      await abrir();
+      const l = (await entrada({ valor: 2500 })).dados;
+      const [baixa, fechou] = await Promise.all([acao(l.id, "baixa"), depoisDe(n, () => fechar(0))]);
+      await conferirFechamento(fechou);
+      if (fechou.status === 409) {
+        expect(baixa.status).toBe(200);
+        expect(await linhaDoTempo()).toEqual(["dia:aberto", "lancamento:criado", "lancamento:baixa"]);
+      }
+    });
+
+    it(`criar já pago ${n} consultas depois do fechamento: não cria pago num dia fechado`, async () => {
+      await abrir();
+      const [fechou, criado] = await Promise.all([fechar(0), depoisDe(n, () => entrada({ pago: true }))]);
+      await conferirFechamento(fechou);
+      if (criado.status === 201) {
+        expect(antes(await linhaDoTempo(), "lancamento:criado", "dia:fechado")).toBe(true);
+      } else {
+        expect(criado.status).toBe(409);
+        expect(criado.dados.codigo).toBe("sem_dia_aberto");
+        expect((await env.DB.prepare("SELECT COUNT(*) AS n FROM caixa_lancamentos").first()).n).toBe(0);
+        expect(await linhaDoTempo()).toEqual(["dia:aberto", "dia:fechado"]);
+      }
+    });
+
+    it(`estorno ${n} consultas depois do fechamento: não estorna num dia fechado`, async () => {
+      await abrir();
+      const l = (await entrada({ pago: true })).dados;
+      const [fechou, estorno] = await Promise.all([fechar(0), depoisDe(n, () => acao(l.id, "estorno"))]);
+      await conferirFechamento(fechou);
+      if (estorno.status === 200) {
+        expect((await situacaoDe(l.id)).situacao).toBe("a_vencer");
+        expect(antes(await linhaDoTempo(), "lancamento:estorno", "dia:fechado")).toBe(true);
+      } else {
+        expect(estorno.status).toBe(409);
+        expect(estorno.dados.codigo).toBe("dia_fechado");
+        expect((await situacaoDe(l.id)).situacao).toBe("pago");
+        expect(await acoesDo(l.id)).toEqual(["criado"]);
+      }
+    });
+
+    it(`editar um pago ${n} consultas depois do fechamento: não muda nada no dia fechado`, async () => {
+      await abrir();
+      const l = (await entrada({ pago: true, descricao: "Antes" })).dados;
+      const [fechou, editou] = await Promise.all([fechar(150000), depoisDe(n, () => editar(l.id, { descricao: "Depois" }))]);
+      await conferirFechamento(fechou);
+      if (editou.status === 200) {
+        expect((await situacaoDe(l.id)).descricao).toBe("Depois");
+        expect(antes(await linhaDoTempo(), "lancamento:editado", "dia:fechado")).toBe(true);
+      } else {
+        expect(editou.status).toBe(409);
+        expect(editou.dados.codigo).toBe("dia_fechado");
+        expect((await situacaoDe(l.id)).descricao).toBe("Antes");
+        expect(await acoesDo(l.id)).toEqual(["criado"]);
+      }
+    });
+
+    it(`editar o valor ${n} consultas depois da baixa: o valor de um pago não muda`, async () => {
+      await abrir();
+      const l = (await entrada({ valor: 1000 })).dados;
+      const [baixa, editou] = await Promise.all([acao(l.id, "baixa"), depoisDe(n, () => editar(l.id, { valor: 2000 }))]);
+      expect(baixa.status).toBe(200);
+      if (editou.status === 200) {
+        expect(await acoesDo(l.id)).toEqual(["criado", "editado", "baixa"]);
+        expect((await situacaoDe(l.id)).valor).toBe(2000);
+      } else {
+        expect(editou.status).toBe(409);
+        expect(editou.dados.codigo).toBe("ja_pago");
+        expect(await acoesDo(l.id)).toEqual(["criado", "baixa"]);
+        expect((await situacaoDe(l.id)).valor).toBe(1000);
+      }
+    });
+  }
 });
