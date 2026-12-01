@@ -48,3 +48,18 @@ it("sessão nasce sem 'manter conectado'", async () => {
   ).first();
   expect(lembrar).toBe(0);
 });
+
+it("a migração 0008 cria o tipo de laudo completo, com os ensaios opcionais desligados", async () => {
+  const tipo = await env.DB.prepare("SELECT id, ativo FROM tipos_redutor WHERE nome = 'Laudo completo de redutor'").first();
+  expect(tipo).toMatchObject({ ativo: 1 });
+  const { results } = await env.DB.prepare(
+    "SELECT secao, ordem, rotulo, formato, unidade, ativo FROM itens_checklist WHERE tipo_id = ? ORDER BY ordem"
+  ).bind(tipo.id).all();
+  expect(results).toHaveLength(29);
+  expect(results.map((i) => i.ordem)).toEqual(Array.from({ length: 29 }, (_, n) => n + 1));
+  expect(results.filter((i) => i.ativo === 1)).toHaveLength(23);
+  expect(results.filter((i) => i.ativo === 0).every((i) => i.secao === "Ensaios opcionais")).toBe(true);
+  // A tela e a API exigem unidade em todo item de medida.
+  expect(results.filter((i) => i.formato === "medida").every((i) => i.unidade)).toBe(true);
+  expect(results.at(-7)).toMatchObject({ secao: "Geral", rotulo: "Parecer técnico", formato: "texto", ativo: 1 });
+});

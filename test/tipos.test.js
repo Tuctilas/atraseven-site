@@ -24,8 +24,13 @@ describe("tipos de redutor", () => {
     await chamar("PATCH", `/api/tipos/${b.id}`, { corpo: { ativo: false }, cookie });
     const tablet = await ativarTablet(cookie);
     const lista = await chamar("GET", "/api/tipos", { cookie: tablet });
-    expect(lista.dados.map((t) => t.id)).toEqual([a.id]);
-    expect((await chamar("GET", "/api/tipos", { cookie })).dados).toHaveLength(2);
+    // A migração 0008 já traz o tipo "Laudo completo de redutor" (ativo).
+    const doTablet = lista.dados.map((t) => t.id);
+    expect(doTablet).toContain(a.id);
+    expect(doTablet).not.toContain(b.id);
+    const doEscritorio = (await chamar("GET", "/api/tipos", { cookie })).dados.map((t) => t.id);
+    expect(doEscritorio).toEqual(expect.arrayContaining([a.id, b.id]));
+    expect(doEscritorio).toHaveLength(doTablet.length + 1);
     expect((await chamar("POST", "/api/tipos", { corpo: { nome: "X" }, cookie: tablet })).status).toBe(403);
   });
 
