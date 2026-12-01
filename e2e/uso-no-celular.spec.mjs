@@ -152,15 +152,46 @@ test.describe.serial("escritório no celular", () => {
       const sobra = await admin.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
       expect(sobra, `${hash} rola para o lado`).toBeLessThanOrEqual(0);
     }
-    // Um cliente e um tipo (telas de detalhe com tabelas).
+    const sobraDe = () => admin.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    const semSobra = async (nome) => expect(await sobraDe(), `${nome} rola para o lado`).toBeLessThanOrEqual(0);
+
+    // Um cliente e o equipamento dele (histórico).
     await admin.goto("/sistema/#/clientes");
     await admin.getByRole("link", { name: "Mineradora Alfa" }).click();
+    await expect(admin.locator('a[href^="#/equipamentos/"]').first()).toBeVisible();
+    await semSobra("cliente");
+    await admin.locator('a[href^="#/equipamentos/"]').first().click();
+    await expect(admin.locator(".e-titulo")).toBeVisible();
     await admin.waitForLoadState("networkidle");
-    expect(await admin.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+    await semSobra("equipamento");
+
+    // Um tipo.
     await admin.goto("/sistema/#/tipos");
     await admin.getByRole("link", { name: "Coroa e sem-fim" }).first().click();
+    await expect(admin.locator("table.e-tabela").first()).toBeVisible();
     await admin.waitForLoadState("networkidle");
-    expect(await admin.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+    await semSobra("tipo");
+
+    // Aba Histórico do site (não é a que abre por padrão).
+    await admin.goto("/sistema/#/site");
+    await admin.getByRole("tab", { name: "Histórico" }).click();
+    await expect(admin.locator("table.e-tabela")).toBeVisible();
+    await semSobra("site/histórico");
+
+    // Um relatório com checklist, peças e horas. Não depende de outro arquivo:
+    // se a lista estiver vazia, esta parte é pulada.
+    await admin.goto("/sistema/#/relatorios");
+    await expect(admin.locator(".e-titulo")).toBeVisible();
+    await admin.waitForLoadState("networkidle");
+    const osLinks = admin.locator('.e-tabela a[href^="#/relatorios/"]');
+    if ((await osLinks.count()) > 0) {
+      await osLinks.first().click();
+      await expect(admin.getByRole("heading", { name: "Checklist" })).toBeVisible();
+      await admin.waitForLoadState("networkidle");
+      await semSobra("relatório");
+    } else {
+      test.info().annotations.push({ type: "pulado", description: "sem relatório na lista" });
+    }
   });
 
   test("na lista de tablets, cada linha é um cartão com o nome da coluna", async () => {
