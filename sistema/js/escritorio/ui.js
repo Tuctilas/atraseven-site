@@ -25,6 +25,8 @@ export const SeloStatus = ({ status }) => html`<span class=${`e-status e-status-
  * o conteúdo e "Pronto". É um <dialog> nativo: foco preso, Esc e fundo
  * escurecido vêm do navegador. Esc, tocar no fundo e "Pronto" chamam aoFechar.
  */
+let contadorDeFolhas = 0;
+
 export function FolhaDeBaixo({ aberta, titulo, aoFechar, children }) {
   const ref = useRef(null);
   useEffect(() => {
@@ -34,11 +36,18 @@ export function FolhaDeBaixo({ aberta, titulo, aoFechar, children }) {
     if (!aberta && folha.open) folha.close();
   }, [aberta]);
 
+  const idTitulo = useRef(null);
+  if (!idTitulo.current) idTitulo.current = `e-folha-titulo-${++contadorDeFolhas}`;
+  const comecouNoFundo = useRef(false);
+
   // O fundo (::backdrop) conta como clique no próprio <dialog>; o conteúdo
-  // fica num <div> por dentro, então clicar nele não fecha.
-  return html`<dialog ref=${ref} class="e-folha" aria-label=${titulo} onClose=${aoFechar} onClick=${(e) => e.target === e.currentTarget && aoFechar()}>
+  // fica num <div> por dentro, então clicar nele não fecha. Só fecha se o
+  // toque também começou no fundo (arrastar de dentro para fora não fecha).
+  return html`<dialog ref=${ref} class="e-folha" aria-labelledby=${idTitulo.current} onClose=${aoFechar}
+    onPointerDown=${(e) => { comecouNoFundo.current = e.target === e.currentTarget; }}
+    onClick=${(e) => { if (e.target === e.currentTarget && comecouNoFundo.current) aoFechar(); }}>
     <div class="e-folha-corpo">
-      <h2 class="e-subtitulo">${titulo}</h2>
+      <h2 class="e-subtitulo" id=${idTitulo.current}>${titulo}</h2>
       ${children}
       <div class="acoes"><button type="button" class="botao botao-principal" onClick=${aoFechar}>Pronto</button></div>
     </div>

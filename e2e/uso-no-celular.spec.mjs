@@ -38,6 +38,9 @@ test.describe.serial("escritório no celular", () => {
     await botao.click();
     await expect(menu).toBeVisible();
     await expect(menu.getByRole("button", { name: "Sair", exact: true })).toBeVisible();
+    for (const botaoDoRodape of await menu.locator(".e-menu-rodape .botao-link").all()) {
+      expect((await botaoDoRodape.boundingBox()).height).toBeGreaterThanOrEqual(48);
+    }
     await menu.getByRole("link", { name: "Tablets" }).click();
     await expect(admin.getByRole("heading", { name: "Tablets" })).toBeVisible();
     await expect(menu).toBeHidden();
@@ -58,16 +61,25 @@ test.describe.serial("escritório no celular", () => {
     await admin.goto("/sistema/#/relatorios");
     await expect(admin.locator(".e-barra-titulo")).toHaveText("Relatórios");
     // Garante uma página bem mais alta que a tela, qualquer que seja o conteúdo.
-    await admin.evaluate(() => {
-      const espaco = document.createElement("div");
-      espaco.style.height = "3000px";
-      document.querySelector(".e-conteudo").append(espaco);
-      window.scrollTo(0, 400);
-    });
-    await expect.poll(() => admin.evaluate(() => window.scrollY)).toBeGreaterThan(300);
-    const caixa = await admin.locator(".e-barra-celular").boundingBox();
-    expect(caixa.y).toBeLessThanOrEqual(1);
-    expect(caixa.y).toBeGreaterThanOrEqual(-1);
+    try {
+      await admin.evaluate(() => {
+        const espaco = document.createElement("div");
+        espaco.id = "espaco-teste";
+        espaco.style.height = "3000px";
+        document.querySelector(".e-conteudo").append(espaco);
+        window.scrollTo(0, 400);
+      });
+      await expect.poll(() => admin.evaluate(() => window.scrollY)).toBeGreaterThan(300);
+      const caixa = await admin.locator(".e-barra-celular").boundingBox();
+      expect(caixa.y).toBeLessThanOrEqual(1);
+      expect(caixa.y).toBeGreaterThanOrEqual(-1);
+    } finally {
+      // Não deixa o espaçador nem a rolagem para os próximos testes.
+      await admin.evaluate(() => {
+        document.getElementById("espaco-teste")?.remove();
+        window.scrollTo(0, 0);
+      });
+    }
   });
 
   test("as liberações do usuário abrem numa folha no rodapé e salvam na hora", async () => {
@@ -132,5 +144,88 @@ test.describe.serial("escritório no celular", () => {
     await expect(resumo).toHaveText(/2 de 3 liberados/);
     await admin.reload();
     await expect(resumo).toHaveText(/2 de 3 liberados/);
+  });
+
+  test("nenhuma tela do escritório rola para o lado", async () => {
+    const telas = ["#/relatorios", "#/clientes", "#/tecnicos", "#/tipos", "#/tablets", "#/usuarios", "#/site"];
+    for (const hash of telas) {
+      await admin.goto(`/sistema/${hash}`);
+      await expect(admin.locator(".e-titulo")).toBeVisible();
+      await admin.waitForLoadState("networkidle");
+      const sobra = await admin.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+      expect(sobra, `${hash} rola para o lado`).toBeLessThanOrEqual(0);
+    }
+    const sobraDe = () => admin.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    const semSobra = async (nome) => expect(await sobraDe(), `${nome} rola para o lado`).toBeLessThanOrEqual(0);
+
+    // Um cliente e o equipamento dele (histórico).
+    await admin.goto("/sistema/#/clientes");
+    await admin.getByRole("link", { name: "Mineradora Alfa" }).click();
+    await expect(admin.locator('a[href^="#/equipamentos/"]').first()).toBeVisible();
+    await semSobra("cliente");
+    await admin.locator('a[href^="#/equipamentos/"]').first().click();
+    // Só existe na tela do equipamento, e só depois de os dados chegarem.
+    await expect(admin.getByRole("heading", { name: "Histórico de manutenções" })).toBeVisible();
+    await semSobra("equipamento");
+
+    // Um tipo.
+    await admin.goto("/sistema/#/tipos");
+    await admin.getByRole("link", { name: "Coroa e sem-fim" }).first().click();
+    // O título "Checklist · nome" só aparece com os dados carregados (a lista de tipos não tem).
+    await expect(admin.locator(".e-titulo")).toContainText("Checklist ·");
+    await semSobra("tipo");
+
+    // Aba Histórico do site (não é a que abre por padrão).
+    await admin.goto("/sistema/#/site");
+    await admin.getByRole("tab", { name: "Histórico" }).click();
+    await expect(admin.locator("table.e-tabela")).toBeVisible();
+    await semSobra("site/histórico");
+
+    // Um relatório com checklist, peças e horas. Não depende de outro arquivo:
+    // se a lista estiver vazia, esta parte é pulada.
+    await admin.goto("/sistema/#/relatorios");
+    // Espera a lista assentar: ou tem linhas, ou mostra "Nenhum relatório".
+    await expect(admin.locator(".e-tabela tbody tr, .vazio").first()).toBeVisible();
+    const osLinks = admin.locator('.e-tabela a[href^="#/relatorios/"]');
+    if ((await osLinks.count()) > 0) {
+      await osLinks.first().click();
+      await expect(admin.getByRole("heading", { name: "Checklist" })).toBeVisible();
+      await admin.waitForLoadState("networkidle");
+      await semSobra("relatório");
+      test.info().annotations.push({ type: "verificado", description: "relatório com checklist, peças e horas" });
+    } else {
+      test.info().annotations.push({ type: "pulado", description: "sem relatório na lista" });
+    }
+  });
+
+  test("na tela de um tipo, o nome do item é o título do cartão e a Ordem vem depois", async ({ browser }) => {
+    await admin.goto("/sistema/#/tipos");
+    await admin.getByRole("link", { name: "Coroa e sem-fim" }).first().click();
+    await expect(admin.locator(".e-titulo")).toContainText("Checklist ·");
+    const linha = admin.locator(".e-tabela tbody tr").first();
+    const item = await linha.locator("td.e-titulo-cartao").boundingBox();
+    const ordem = linha.locator("td.e-ordem");
+    const seta = await ordem.getByRole("button", { name: /^Descer / }).boundingBox();
+    expect(item.y).toBeLessThan(seta.y);
+    expect(await ordem.evaluate((td) => getComputedStyle(td).fontSize)).not.toBe("20px");
+    expect(await ordem.evaluate((td) => getComputedStyle(td, "::before").content)).toBe('"Ordem"');
+
+    // No PC a tabela continua como antes: a Ordem é a primeira coluna.
+    const pc = await (await browser.newContext({ viewport: { width: 1280, height: 800 } })).newPage();
+    await entrar(pc, "teste@atraseven.local");
+    await pc.goto("/sistema/#/tipos");
+    await pc.getByRole("link", { name: "Coroa e sem-fim" }).first().click();
+    await expect(pc.locator(".e-titulo")).toContainText("Checklist ·");
+    await expect(pc.locator(".e-tabela tbody tr").first().locator("td").first()).toHaveClass(/e-ordem/);
+    await pc.context().close();
+  });
+
+  test("na lista de tablets, cada linha é um cartão com o nome da coluna", async () => {
+    await admin.goto("/sistema/#/tablets");
+    const celula = admin.locator("tr", { hasText: "Tablet celular" }).locator("td[data-rotulo='Situação']");
+    await expect(celula).toHaveText("Ativo");
+    const rotulo = await celula.evaluate((td) => getComputedStyle(td, "::before").content);
+    expect(rotulo).toBe('"Situação"');
+    await expect(admin.locator(".e-tabela thead")).toHaveCSS("position", "absolute");
   });
 });

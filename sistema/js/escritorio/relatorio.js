@@ -89,7 +89,7 @@ export function TelaRelatorioEscritorio({ id, verClientes = true }) {
         (g) => html`<table class="e-tabela e-checklist" key=${g.secao}>
           <caption>${g.secao}</caption>
           <thead><tr><th>Item</th><th>Resposta</th><th>Observação</th><th class="nao-imprimir">Por</th></tr></thead>
-          <tbody>${g.itens.map((i) => html`<tr key=${i.id}><td>${i.rotulo}</td><td>${resposta(i)}</td><td>${i.observacao ?? ""}</td><td class="nao-imprimir">${i.atualizado_por_nome ?? ""}</td></tr>`)}</tbody>
+          <tbody>${g.itens.map((i) => html`<tr key=${i.id}><td data-rotulo="Item">${i.rotulo}</td><td data-rotulo="Resposta">${resposta(i)}</td><td data-rotulo="Observação">${i.observacao ?? ""}</td><td data-rotulo="Por" class="nao-imprimir">${i.atualizado_por_nome ?? ""}</td></tr>`)}</tbody>
         </table>`
       )}
     </section>
@@ -99,13 +99,13 @@ export function TelaRelatorioEscritorio({ id, verClientes = true }) {
       ${r.pecas.length === 0
         ? html`<p class="vazio">Nenhuma peça.</p>`
         : html`<table class="e-tabela"><thead><tr><th>Descrição</th><th>Qtd.</th><th>Situação</th></tr></thead>
-            <tbody>${r.pecas.map((p) => html`<tr key=${p.id}><td>${p.descricao}</td><td>${numeroBr(p.quantidade)}</td><td>${ROTULO_SITUACAO[p.situacao]}</td></tr>`)}</tbody></table>`}
+            <tbody>${r.pecas.map((p) => html`<tr key=${p.id}><td data-rotulo="Descrição">${p.descricao}</td><td data-rotulo="Qtd.">${numeroBr(p.quantidade)}</td><td data-rotulo="Situação">${ROTULO_SITUACAO[p.situacao]}</td></tr>`)}</tbody></table>`}
       <h2 class="e-subtitulo">Horas</h2>
       ${r.horas.length === 0
         ? html`<p class="vazio">Nenhuma hora lançada.</p>`
         : html`<table class="e-tabela"><thead><tr><th>Técnico</th><th>Data</th><th>Horas</th><th>Atividade</th></tr></thead>
-            <tbody>${r.horas.map((h) => html`<tr key=${h.id}><td>${h.tecnico_nome}</td><td>${dataCurta(`${h.data}T12:00:00.000Z`)}</td><td>${numeroBr(h.horas)}</td><td>${h.atividade ?? ""}</td></tr>`)}</tbody>
-            <tfoot><tr><td colspan="2">Total</td><td>${numeroBr(totalHoras(r.horas))} h</td><td></td></tr></tfoot></table>`}
+            <tbody>${r.horas.map((h) => html`<tr key=${h.id}><td data-rotulo="Técnico">${h.tecnico_nome}</td><td data-rotulo="Data">${dataCurta(`${h.data}T12:00:00.000Z`)}</td><td data-rotulo="Horas">${numeroBr(h.horas)}</td><td data-rotulo="Atividade">${h.atividade ?? ""}</td></tr>`)}</tbody>
+            <tfoot><tr><td colspan="2">Total</td><td data-rotulo="Horas">${numeroBr(totalHoras(r.horas))} h</td><td></td></tr></tfoot></table>`}
     </section>
 
     <section class="e-bloco">

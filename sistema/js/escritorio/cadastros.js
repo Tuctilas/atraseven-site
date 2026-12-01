@@ -44,7 +44,7 @@ export function TelaTecnicos() {
     ${dados &&
     html`<table class="e-tabela"><thead><tr><th>Nome</th><th>Situação</th><th></th></tr></thead>
       <tbody>${dados.map(
-        (t) => html`<tr key=${t.id} class=${t.ativo ? "" : "e-inativo"}><td>${t.nome}</td><td>${t.ativo ? "Ativo" : "Inativo"}</td>
+        (t) => html`<tr key=${t.id} class=${t.ativo ? "" : "e-inativo"}><td data-rotulo="Nome">${t.nome}</td><td data-rotulo="Situação">${t.ativo ? "Ativo" : "Inativo"}</td>
           <td class="e-acoes-linha">
             <button class="botao botao-pequeno" onClick=${() => setEditando(t)}>Renomear</button>
             <button class="botao botao-pequeno" onClick=${() => executar(() => api.patch(`/api/tecnicos/${t.id}`, { ativo: !t.ativo }), t.ativo ? "Técnico desativado." : "Técnico ativado.", recarregar)}>${t.ativo ? "Desativar" : "Ativar"}</button>
@@ -60,8 +60,9 @@ export function TelaTecnicos() {
  */
 function BotaoDeLiberacoes({ titulo, opcoes, marcados, salvando, aoMudar }) {
   const [aberta, setAberta] = useState(false);
-  return html`<button type="button" class="botao botao-pequeno e-liberacoes" aria-haspopup="dialog" onClick=${() => setAberta(true)}>
-      ${resumoDeLiberacoes(marcados, opcoes)} <span aria-hidden="true">▾</span>
+  const resumo = resumoDeLiberacoes(marcados, opcoes);
+  return html`<button type="button" class="botao botao-pequeno e-liberacoes" aria-haspopup="dialog" aria-label=${`${resumo}: ${titulo}`} onClick=${() => setAberta(true)}>
+      ${resumo} <span aria-hidden="true">▾</span>
     </button>
     <${FolhaDeBaixo} aberta=${aberta} titulo=${titulo} aoFechar=${() => setAberta(false)}>
       <div class="e-permissoes">${opcoes.map(
@@ -136,13 +137,13 @@ export function TelaTablets() {
     dados.length > 0 &&
     html`<table class="e-tabela"><thead><tr><th>Tablet</th><th>Autorizado em</th><th>Último uso</th><th>Situação</th><th>O que pode fazer</th><th></th></tr></thead>
       <tbody>${dados.map(
-        (t) => html`<tr key=${t.id} class=${t.revogado_em ? "e-inativo" : ""}><td>${t.nome}</td><td>${dataHora(t.criado_em)}</td>
-          <td title=${t.ultimo_uso_em ? dataHora(t.ultimo_uso_em) : ""}>${t.ultimo_uso_em ? haQuanto(t.ultimo_uso_em) : "—"}</td>
-          <td>${t.revogado_em ? `Revogado em ${dataHora(t.revogado_em)}` : "Ativo"}</td>
-          <td>${t.revogado_em ? "—" : html`<${PermissoesDoTablet} tablet=${t} />`}</td>
+        (t) => html`<tr key=${t.id} class=${t.revogado_em ? "e-inativo" : ""}><td data-rotulo="Tablet">${t.nome}</td><td data-rotulo="Autorizado em">${dataHora(t.criado_em)}</td>
+          <td data-rotulo="Último uso" title=${t.ultimo_uso_em ? dataHora(t.ultimo_uso_em) : ""}>${t.ultimo_uso_em ? haQuanto(t.ultimo_uso_em) : "—"}</td>
+          <td data-rotulo="Situação">${t.revogado_em ? `Revogado em ${dataHora(t.revogado_em)}` : "Ativo"}</td>
+          <td data-rotulo="O que pode fazer">${t.revogado_em ? "—" : html`<${PermissoesDoTablet} tablet=${t} />`}</td>
           <td class="e-acoes-linha">${!t.revogado_em && html`<button class="botao botao-pequeno perigo" onClick=${() => revogar(t)}>Revogar</button>`}</td></tr>`
       )}</tbody></table>`}
-    ${dados && dados.length > 0 && html`<p class="dica">Toque no resumo para escolher o que cada tablet pode fazer. Vale na hora, sem precisar ativar o tablet de novo.</p>`}
+    ${dados && dados.length > 0 && html`<p class="dica">Use o resumo para escolher o que cada tablet pode fazer. Vale na hora, sem precisar ativar o tablet de novo.</p>`}
   <//>`;
 }
 
@@ -280,8 +281,8 @@ export function TelaUsuarios() {
     html`<table class="e-tabela"><thead><tr><th>Nome</th><th>E-mail</th><th>Papel</th><th>Situação</th><th>O que pode ver</th><th></th></tr></thead>
       <tbody>${dados.map((u) => {
         const botao = botaoDeLink(u);
-        return html`<tr key=${u.id} class=${u.ativo ? "" : "e-inativo"}><td>${u.nome}</td><td>${u.email}</td><td>${ROTULO_PAPEL[u.papel] ?? u.papel}</td><td>${situacaoDoUsuario(u)}</td>
-          <td>${u.papel === "admin" ? "Tudo (admin)" : html`<${ModulosDoUsuario} usuario=${u} />`}</td>
+        return html`<tr key=${u.id} class=${u.ativo ? "" : "e-inativo"}><td data-rotulo="Nome">${u.nome}</td><td data-rotulo="E-mail">${u.email}</td><td data-rotulo="Papel">${ROTULO_PAPEL[u.papel] ?? u.papel}</td><td data-rotulo="Situação">${situacaoDoUsuario(u)}</td>
+          <td data-rotulo="O que pode ver">${u.papel === "admin" ? "Tudo (admin)" : html`<${ModulosDoUsuario} usuario=${u} />`}</td>
           <td class="e-acoes-linha">
             <button class="botao botao-pequeno" onClick=${() => abrir({ modo: "nome", usuario: u })}>Renomear</button>
             ${botao && html`<button class="botao botao-pequeno" disabled=${gerando} onClick=${() => mandarLink(u, botao)}>${botao.rotulo}</button>`}
@@ -289,6 +290,6 @@ export function TelaUsuarios() {
             <button class="botao botao-pequeno" onClick=${() => mudarAtivo(u)}>${u.ativo ? "Desativar" : "Ativar"}</button>
           </td></tr>`;
       })}</tbody></table>`}
-    ${dados && html`<p class="dica">Toque no resumo para marcar o que cada pessoa da equipe pode ver e usar. O admin vê tudo. Vale na hora. Quem pode mexer em Tablets consegue autorizar tablets, e um tablet vê relatórios e cadastra clientes.</p>`}
+    ${dados && html`<p class="dica">Use o resumo para marcar o que cada pessoa da equipe pode ver e usar. O admin vê tudo. Vale na hora. Quem pode mexer em Tablets consegue autorizar tablets, e um tablet vê relatórios e cadastra clientes.</p>`}
   <//>`;
 }

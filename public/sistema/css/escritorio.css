@@ -27,6 +27,9 @@
 /* Ação menos usada que "Sair": texto menor, pode quebrar em duas linhas. */
 .e-menu-rodape .e-sair-todos { font-size: 15px; line-height: 1.2; }
 
+/* Barra do celular com o ☰ e o fundo da gaveta: só existem até 800 px. */
+.e-barra-celular, .e-menu-fundo { display: none; }
+
 /* ── Páginas ──────────────────────────────────────────────── */
 /* A página acompanha a largura da tela (até 1600 px, centralizada), e
    formulários e cartões ficam com largura de leitura confortável. */
@@ -90,10 +93,12 @@
 .e-acoes-linha .botao + .botao { margin-left: 6px; }
 .e-ordem { white-space: nowrap; }
 /* Mesmas larguras em todas as seções (uma tabela por seção). */
-.e-checklist { table-layout: fixed; }
-.e-checklist th:nth-child(1) { width: 38%; }
-.e-checklist th:nth-child(2) { width: 22%; }
-.e-checklist th:nth-child(4) { width: 14%; }
+@media not screen and (max-width: 800px) {
+  .e-checklist { table-layout: fixed; }
+  .e-checklist th:nth-child(1) { width: 38%; }
+  .e-checklist th:nth-child(2) { width: 22%; }
+  .e-checklist th:nth-child(4) { width: 14%; }
+}
 .e-paginacao { display: flex; justify-content: space-between; align-items: center; gap: 12px; color: var(--texto-2); }
 
 /* ── Status e estados ─────────────────────────────────────── */
@@ -172,21 +177,80 @@
 
 .so-impressao { display: none; }
 
-@media (max-width: 800px) {
-  .e-app { grid-template-columns: 1fr; }
-  .e-menu { position: static; height: auto; flex-direction: row; flex-wrap: wrap; align-items: center; }
-  .e-marca { display: none; }
-  /* Usuário e "Sair" continuam acessíveis: vão para o fim da barra. */
-  .e-menu-rodape { margin: 0 0 0 auto; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 12px; padding: 4px 8px; }
+@media screen and (max-width: 800px) {
+  .e-app { display: block; }
+
+  /* Barra fina no topo: símbolo da marca, seção atual e o ☰. */
+  .e-barra-celular {
+    position: sticky; top: 0; z-index: 21; display: flex; align-items: center; gap: 10px;
+    min-height: 56px; padding: 4px 8px 4px 12px;
+    background: var(--superficie); border-bottom: 1px solid var(--borda);
+  }
+  .e-marca-celular img { vertical-align: middle; }
+  .e-barra-titulo { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 20px var(--font-cond); }
+  .e-app .e-botao-menu { min-width: 48px; min-height: 48px; padding: 0 12px; gap: 6px; font-size: 24px; }
+  .e-botao-menu .selo { font-size: 14px; }
+
+  /* O menu vira uma gaveta que desce da barra. */
+  .e-menu { display: none; }
+  .e-menu-aberto .e-menu {
+    display: flex; position: fixed; z-index: 20; top: 56px; left: 0; right: 0;
+    height: auto; max-height: calc(100vh - 56px);
+    max-height: calc(100dvh - 56px); overflow-y: auto;
+    border-right: 0; border-bottom: 1px solid var(--borda); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
+  }
+  .e-menu .e-marca { display: none; }
+  .e-menu-item { min-height: 48px; }
+  .e-menu-rodape { margin-top: 8px; border-top: 1px solid var(--borda); }
+  .e-menu-rodape .botao-link { min-height: 48px; }
+  .e-menu-aberto .e-menu-fundo { display: block; position: fixed; inset: 0; z-index: 19; background: rgba(0, 0, 0, 0.4); }
+
   .e-conteudo { padding: 16px; }
   .e-colunas { grid-template-columns: 1fr; }
   .e-filtro-busca { grid-column: auto; }
   .e-conteudo::before, .e-entrada::before { width: 80vw; right: -12vw; bottom: -3vh; }
-  .e-tabela { display: block; overflow-x: auto; }
-  /* Os botões da linha descem um embaixo do outro em vez de espremer a
-     primeira coluna (o nome ficava uma palavra por linha). */
-  .e-acoes-linha { white-space: normal; }
-  .e-acoes-linha .botao { margin: 2px 0 2px 6px; }
+
+  /* Cada linha das tabelas vira um cartão: a primeira célula é o título;
+     as outras mostram o nome da coluna (data-rotulo) ao lado do valor. */
+  .e-tabela, .e-tabela tbody, .e-tabela tfoot, .e-tabela tr, .e-tabela td, .e-tabela caption { display: block; }
+  .e-tabela thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .e-tabela tr { margin-bottom: 10px; padding: 10px 14px; border: 1px solid var(--borda); border-radius: var(--raio); background: var(--superficie); }
+  .e-tabela tbody tr:hover { background: var(--superficie); }
+  .e-tabela td { display: flex; align-items: baseline; gap: 12px; padding: 4px 0; border-bottom: 0; overflow-wrap: anywhere; }
+  .e-tabela td:empty { display: none; }
+  .e-tabela td[data-rotulo]::before {
+    content: attr(data-rotulo); flex: none; width: 34%;
+    color: var(--texto-2); font: 600 13px var(--font-cond); text-transform: uppercase; letter-spacing: 0.04em;
+  }
+  .e-tabela td:first-child { padding-bottom: 6px; font: 600 20px/1.25 var(--font-cond); }
+  .e-tabela td:first-child::before { content: none; }
+  .e-tabela tr.e-nao-visto { background: var(--nao-visto); border-color: var(--primaria); }
+  .e-nao-visto td { background: none; }
+  .e-tabela tfoot tr { border-style: dashed; background: none; }
+  .e-acoes-linha { display: flex; flex-wrap: wrap; gap: 6px; padding-top: 8px; white-space: normal; text-align: left; }
+  .e-acoes-linha .botao + .botao { margin-left: 0; }
+  .e-ordem .botao + .botao { margin-left: 0; }
+
+  /* Tela de um tipo: a primeira célula é a Ordem (↑ ↓), mas o título do
+     cartão é o nome do item; a Ordem vira uma linha comum, antes das ações. */
+  .e-tabela tr:has(> td.e-ordem) { display: flex; flex-direction: column; }
+  .e-tabela td.e-titulo-cartao { order: -1; padding-bottom: 6px; font: 600 20px/1.25 var(--font-cond); }
+  .e-tabela td.e-titulo-cartao::before { content: none; }
+  .e-tabela td.e-ordem { order: 1; padding-bottom: 4px; font: inherit; }
+  .e-tabela td.e-ordem::before { content: attr(data-rotulo); }
+  .e-tabela tr:has(> td.e-ordem) > .e-acoes-linha { order: 2; }
+
+  /* Ajustes menores. */
+  .e-titulo { font-size: 30px; }
+  .e-acoes { width: 100%; }
+  .e-acoes .botao { flex: 1 1 auto; }
+  .e-filtros { grid-template-columns: 1fr; }
+  .e-filtros .acoes { flex-wrap: wrap; }
+  .e-paginacao { flex-wrap: wrap; }
+  .e-codigo-numero { font-size: 52px; }
+
+  /* Alvos de toque de pelo menos 48 px (no PC os botões ficam como antes). */
+  .e-app .botao, .e-app .botao-pequeno { min-height: 48px; }
 }
 
 /* ── Impressão / PDF (Imprimir no relatório) ──────────────── */
@@ -213,6 +277,24 @@
   .e-status, .e-estado, .e-status-enviado, .e-estado-atencao { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
 }
 
-/* Tela Tablets: caixas de marcar do que cada tablet pode fazer */
-.e-permissoes { display: flex; flex-direction: column; gap: 6px; }
-.e-permissao { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+/* ── Liberações (Tablets e Usuários): botão com o resumo e a folha ── */
+.e-liberacoes { white-space: nowrap; }
+.e-folha {
+  width: min(420px, calc(100vw - 32px)); max-width: none; max-height: 85vh; padding: 0;
+  border: 1px solid var(--borda); border-radius: var(--raio);
+  background: var(--fundo); color: var(--texto); box-shadow: 0 12px 40px rgba(0, 0, 0, 0.25);
+}
+.e-folha::backdrop { background: rgba(0, 0, 0, 0.45); }
+.e-folha-corpo { padding: 16px 20px calc(16px + env(safe-area-inset-bottom)); }
+.e-folha .e-subtitulo { margin-top: 0; }
+.e-permissoes { display: flex; flex-direction: column; margin-bottom: 12px; }
+.e-permissao {
+  display: flex; align-items: center; gap: 12px; min-height: 48px;
+  border-bottom: 1px solid var(--borda); font-size: 18px; cursor: pointer;
+}
+.e-permissao input { flex: none; width: 22px; height: 22px; margin: 0; accent-color: var(--primaria); }
+.e-folha .acoes .botao { width: 100%; }
+@media screen and (max-width: 800px) {
+  /* No celular, presa no rodapé, com a largura toda. */
+  .e-folha { width: 100%; margin: auto 0 0; border-width: 1px 0 0; border-radius: 16px 16px 0 0; }
+}
