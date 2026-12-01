@@ -96,3 +96,11 @@ git log --oneline -5; npm test; npm run e2e
 
 Antes do `npm run e2e`, confira que nada está na porta 8799
 (`netstat -ano | findstr :8799`; se houver, `taskkill /PID <pid> /T /F`).
+
+## Detalhes vistos na última conferência (para uma próxima rodada)
+
+- Depois de um 409 `saldo_mudou` ou `lancamento_mudou`, a tela mostra o aviso mas não recarrega a faixa do dia ou o formulário; é preciso recarregar a página para ver o valor novo.
+- No PATCH, editar só a descrição de um lançamento a vencer bem na hora de uma baixa responde `ja_pago` com o texto "Estorne antes…"; salvar de novo resolve.
+- O Enter na busca de cliente escolhe o primeiro achado, que pode ser de um texto anterior (a busca espera 300 ms).
+- O botão "Reabrir o dia" não trava enquanto envia (o servidor já barra o segundo pedido com 409).
+- Vale conferir uma vez no preview que abrir o dia grava um só evento com o id certo do dia (`changes()` e `last_insert_rowid()` foram provados no D1 local).
