@@ -161,15 +161,15 @@ test.describe.serial("escritório no celular", () => {
     await expect(admin.locator('a[href^="#/equipamentos/"]').first()).toBeVisible();
     await semSobra("cliente");
     await admin.locator('a[href^="#/equipamentos/"]').first().click();
-    await expect(admin.locator(".e-titulo")).toBeVisible();
-    await admin.waitForLoadState("networkidle");
+    // Só existe na tela do equipamento, e só depois de os dados chegarem.
+    await expect(admin.getByRole("heading", { name: "Histórico de manutenções" })).toBeVisible();
     await semSobra("equipamento");
 
     // Um tipo.
     await admin.goto("/sistema/#/tipos");
     await admin.getByRole("link", { name: "Coroa e sem-fim" }).first().click();
-    await expect(admin.locator("table.e-tabela").first()).toBeVisible();
-    await admin.waitForLoadState("networkidle");
+    // O título "Checklist · nome" só aparece com os dados carregados (a lista de tipos não tem).
+    await expect(admin.locator(".e-titulo")).toContainText("Checklist ·");
     await semSobra("tipo");
 
     // Aba Histórico do site (não é a que abre por padrão).
@@ -181,14 +181,15 @@ test.describe.serial("escritório no celular", () => {
     // Um relatório com checklist, peças e horas. Não depende de outro arquivo:
     // se a lista estiver vazia, esta parte é pulada.
     await admin.goto("/sistema/#/relatorios");
-    await expect(admin.locator(".e-titulo")).toBeVisible();
-    await admin.waitForLoadState("networkidle");
+    // Espera a lista assentar: ou tem linhas, ou mostra "Nenhum relatório".
+    await expect(admin.locator(".e-tabela tbody tr, .vazio").first()).toBeVisible();
     const osLinks = admin.locator('.e-tabela a[href^="#/relatorios/"]');
     if ((await osLinks.count()) > 0) {
       await osLinks.first().click();
       await expect(admin.getByRole("heading", { name: "Checklist" })).toBeVisible();
       await admin.waitForLoadState("networkidle");
       await semSobra("relatório");
+      test.info().annotations.push({ type: "verificado", description: "relatório com checklist, peças e horas" });
     } else {
       test.info().annotations.push({ type: "pulado", description: "sem relatório na lista" });
     }
