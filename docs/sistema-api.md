@@ -80,6 +80,15 @@ Todo erro é JSON:
 | 409 | `usuario_inativo` | Convite ou link de nova senha para usuário desativado (o link não valeria): ativar antes |
 | 409 | `site_alterado` | Outra pessoa publicou o site depois que a tela carregou: recarregar |
 | 409 | `nome_em_uso` | Já existe tipo de redutor com o nome |
+| 409 | `sem_dia_aberto` | Caixa: pagar exige o caixa de hoje aberto. A tela pede para abrir o dia |
+| 409 | `dia_anterior_aberto` | Caixa: um dia anterior ficou aberto. A tela oferece fechar aquele dia |
+| 409 | `dia_ja_aberto` | Caixa: o dia já está aberto (abrir de novo ou reabrir um dia aberto) |
+| 409 | `dia_ja_fechado` | Caixa: o caixa de hoje já foi fechado. Para mexer, reabra |
+| 409 | `dia_fechado` | Caixa: o lançamento foi pago num dia fechado e está travado. Reabra o dia |
+| 409 | `ja_pago` | Caixa: lançamento pago. Estorne antes de mudar valor ou tipo, ou de excluir |
+| 409 | `nao_pago` | Caixa: estorno de um lançamento que não está pago |
+| 409 | `nao_e_o_ultimo_dia` | Caixa: só o dia mais recente pode ser reaberto |
+| 409 | `categoria_repetida` | Caixa: já existe categoria com este nome no mesmo tipo |
 | 413 | — | Foto acima de 5 MB, ou corpo JSON acima de 64 KB ("Pedido grande demais.") |
 | 415 | — | Foto que não é JPEG, PNG ou WebP (no site, também GIF e AVIF) |
 | 422 | `incompleto` | Envio com itens faltando; `faltando` lista cada um |
@@ -409,3 +418,45 @@ max-age=31536000, immutable`, `ETag` e `nosniff` (`304` com o mesmo `ETag`;
 aparece no site depois de publicada. Depois de cada publicação ou
 restauração, o servidor apaga as fotos que nenhuma versão guardada usa e que
 foram enviadas há mais de 24 h.
+
+### Caixa e dashboard (só o admin)
+
+Todas as rotas abaixo exigem o papel `admin`. Não é módulo: a equipe (mesmo
+com todos os módulos) e o tablet recebem `403`. Valores sempre em
+**centavos inteiros**; datas `AAAA-MM-DD` no dia de Brasília. O caixa só lê
+`clientes` (nome e CNPJ); nenhuma outra rota mostra dados do caixa. Toda
+escrita fica em `caixa_eventos`.
+
+| Rota | O que faz |
+|---|---|
+| `GET /api/caixa/categorias` | Todas, inclusive desativadas: `[{ id, nome, tipo, ativo, criado_em }]` |
+| `POST /api/caixa/categorias` | `{ nome, tipo: "entrada"\|"saida" }` → 201. Nome repetido no tipo: `409 categoria_repetida` |
+| `PATCH /api/caixa/categorias/:id` | `{ nome?, ativo? }`. O tipo não muda |
+| `GET /api/caixa/dia` | `{ hoje, saldo, dia }`: o dia aberto, senão o de hoje, senão `null` |
+| `POST /api/caixa/dia/abrir` | `{ contado }` → 201 dia. `409 dia_ja_aberto`, `dia_anterior_aberto`, `dia_ja_fechado` |
+| `POST /api/caixa/dia/fechar` | `{ contado }` → dia (fecha o dia aberto, mesmo de outra data). `409 sem_dia_aberto` |
+| `GET /api/caixa/dias?pagina=` | `{ dias, total, pagina, por_pagina: 30 }`, o mais recente primeiro |
+| `POST /api/caixa/dias/:id/reabrir` | Só o mais recente e fechado. `409 nao_e_o_ultimo_dia`, `dia_ja_aberto` |
+| `GET /api/caixa/lancamentos?de=&ate=&tipo=&situacao=&categoria=&cliente=&pagina=` | `{ lancamentos, total, totais: { entradas, saidas }, de, ate, pagina, por_pagina: 50 }`. Padrão: o mês atual; o período vale para `pago_em` (ou `vencimento`, se não pago). `situacao`: `pago`, `a_vencer`, `vencido` |
+| `POST /api/caixa/lancamentos` | `{ tipo, descricao, valor, categoria_id, cliente_id?, forma?, vencimento? (hoje), observacao?, pago? }` → 201. `pago: true` exige o caixa de hoje aberto |
+| `PATCH /api/caixa/lancamentos/:id` | Os mesmos campos, parcial (sem `pago`). Pago: valor e tipo só depois de estornar (`409 ja_pago`). Travado: `409 dia_fechado` |
+| `DELETE /api/caixa/lancamentos/:id` | Só a vencer → `{ ok: true }` |
+| `POST /api/caixa/lancamentos/:id/baixa` | A vencer → pago hoje. `409 ja_pago`, `sem_dia_aberto`, `dia_anterior_aberto` |
+| `POST /api/caixa/lancamentos/:id/estorno` | Pago → a vencer. `409 nao_pago`, `dia_fechado` |
+| `GET /api/caixa/dashboard?de=&ate=` | Saldo, período, a receber/a pagar (vencido, 7 e 30 dias), 12 meses, saídas por categoria, top 10 clientes e clientes em aberto |
+
+**Dia de caixa (resposta):** `{ id, data, abertura_esperado, abertura_contado,
+abertura_diferenca, aberto_em, aberto_por_nome, fechamento_esperado,
+fechamento_contado, fechamento_diferenca, fechado_em, fechado_por_nome,
+reaberturas }`. Esperado = saldo do sistema naquele momento; diferença =
+contado − esperado (`null` no fechamento enquanto aberto).
+
+**Lançamento (resposta):** `{ id, tipo, descricao, valor, categoria_id,
+categoria_nome, cliente_id, cliente_nome, cliente_cnpj, forma, vencimento,
+situacao, situacao_visivel, pago_em, dia_id, travado, observacao, criado_em,
+atualizado_em }`. `situacao_visivel` acrescenta `vencido` (a vencer com
+vencimento antes de hoje); `travado` é pago num dia já fechado.
+
+**Saldo** = entradas pagas − saídas pagas, de todas as datas. A categoria
+**Ajuste de caixa** (uma de entrada, uma de saída) acerta o saldo inicial e a
+diferença da abertura.
