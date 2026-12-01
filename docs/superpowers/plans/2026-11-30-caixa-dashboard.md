@@ -24,7 +24,7 @@
 - **Convívio com o plano do celular:** ele também mexe em `sistema/js/escritorio/app.js` (menu) e no fim de `sistema/css/escritorio.css`. Se ele já tiver entrado, adicione os itens do menu e o bloco de CSS do caixa sem desfazer nada dele (o bloco do caixa vai **antes** de qualquer `@media` do fim do arquivo).
 - Commits: este computador não tem `user.name`/`user.email` no git. Faça cada commit repetindo o autor do último commit, sem mudar a configuração:
   `git -c user.name="$(git log -1 --format=%an)" -c user.email="$(git log -1 --format=%ae)" commit -m "..."`
-  Mensagem em português, no estilo do histórico ("Cria…", "Deixa…"), terminando com a linha `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
+  Mensagem em português, no estilo do histórico ("Cria…", "Deixa…"), terminando com a linha `Co-Authored-By: Claude Opus 5 <noreply@anthropic.com>`.
 - Testes: `npx vitest run <arquivo>` para um arquivo; `npm test` para todos; `npm run e2e` para o E2E (Edge instalado, porta 8799).
 - O repositório é **público**: nada de dado real ou segredo em teste, semente ou doc.
 
@@ -355,7 +355,7 @@ Expected: PASS (nenhum teste antigo quebra; `fundacao.test.js` usa `arrayContain
 git add migrations/0007_caixa.sql servidor/caixa-regras.js test/caixa-regras.test.js
 git -c user.name="$(git log -1 --format=%an)" -c user.email="$(git log -1 --format=%ae)" commit -m "Cria as tabelas do caixa e as contas em centavos (dia de Brasília, meses e reais)
 
-Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+Co-Authored-By: Claude Opus 5 <noreply@anthropic.com>"
 ```
 
 ---
@@ -569,7 +569,7 @@ Expected: PASS — sem sessão 401; tablet e equipe (em todas as rodadas de mód
 git add servidor/caixa-db.js servidor/rotas/caixa-categorias.js servidor/rotas/index.js test/caixa-categorias.test.js test/permissoes.test.js
 git -c user.name="$(git log -1 --format=%an)" -c user.email="$(git log -1 --format=%ae)" commit -m "Cria as categorias do caixa (só o admin)
 
-Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+Co-Authored-By: Claude Opus 5 <noreply@anthropic.com>"
 ```
 
 ---
@@ -899,7 +899,7 @@ Expected: PASS.
 git add servidor/caixa-db.js servidor/rotas/caixa-dias.js servidor/rotas/index.js test/caixa-dias.test.js test/permissoes.test.js
 git -c user.name="$(git log -1 --format=%an)" -c user.email="$(git log -1 --format=%ae)" commit -m "Deixa o admin abrir, fechar e reabrir o caixa do dia com a conferência do dinheiro
 
-Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+Co-Authored-By: Claude Opus 5 <noreply@anthropic.com>"
 ```
 
 ---
@@ -1350,7 +1350,7 @@ Expected: PASS.
 git add servidor/rotas/caixa-lancamentos.js servidor/rotas/index.js test/caixa-lancamentos.test.js test/permissoes.test.js
 git -c user.name="$(git log -1 --format=%an)" -c user.email="$(git log -1 --format=%ae)" commit -m "Cria as entradas e saídas do caixa, com baixa, estorno e a trava do dia fechado
 
-Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+Co-Authored-By: Claude Opus 5 <noreply@anthropic.com>"
 ```
 
 ---
@@ -1595,7 +1595,7 @@ Expected: PASS (suíte inteira).
 git add servidor/rotas/caixa-dashboard.js servidor/rotas/index.js test/caixa-dashboard.test.js test/permissoes.test.js
 git -c user.name="$(git log -1 --format=%an)" -c user.email="$(git log -1 --format=%ae)" commit -m "Cria os números do dashboard da empresa (saldo, período, a vencer, meses, categorias e clientes)
 
-Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+Co-Authored-By: Claude Opus 5 <noreply@anthropic.com>"
 ```
 
 ---
@@ -1875,7 +1875,7 @@ Expected: PASS.
 git add sistema/js/escritorio/caixa-regras.js sistema/js/escritorio/rotas.js test/sistema/caixa.test.js
 git -c user.name="$(git log -1 --format=%an)" -c user.email="$(git log -1 --format=%ae)" commit -m "Cria as regras de tela do caixa e as rotas #/caixa e #/dashboard
 
-Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+Co-Authored-By: Claude Opus 5 <noreply@anthropic.com>"
 ```
 
 ---
@@ -2495,7 +2495,7 @@ Depois, abrir o servidor `sistema` (preview_start `{ name: "sistema" }`, porta 8
 git add sistema/js/escritorio/caixa.js sistema/js/escritorio/caixa-form.js sistema/js/escritorio/caixa-abas.js sistema/js/escritorio/app.js sistema/css/escritorio.css .claude/launch.json
 git -c user.name="$(git log -1 --format=%an)" -c user.email="$(git log -1 --format=%ae)" commit -m "Cria a tela Caixa do admin (dia, lançamentos, dias e categorias)
 
-Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+Co-Authored-By: Claude Opus 5 <noreply@anthropic.com>"
 ```
 
 ---
@@ -2731,7 +2731,7 @@ Expected: PASS.
 git add sistema/js/escritorio/graficos.js sistema/js/escritorio/dashboard.js sistema/js/escritorio/app.js sistema/css/escritorio.css
 git -c user.name="$(git log -1 --format=%an)" -c user.email="$(git log -1 --format=%ae)" commit -m "Cria o dashboard da empresa com gráficos em SVG (só o admin)
 
-Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+Co-Authored-By: Claude Opus 5 <noreply@anthropic.com>"
 ```
 
 ---
@@ -2935,7 +2935,7 @@ Expected: PASS nos dois.
 git add e2e/caixa.spec.mjs docs/sistema-api.md README.md public/
 git -c user.name="$(git log -1 --format=%an)" -c user.email="$(git log -1 --format=%ae)" commit -m "Monta o public/ do caixa e do dashboard, com E2E e documentação
 
-Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+Co-Authored-By: Claude Opus 5 <noreply@anthropic.com>"
 ```
 
 - [ ] **Step 8: Passos que ficam com o usuário (não executar)**
