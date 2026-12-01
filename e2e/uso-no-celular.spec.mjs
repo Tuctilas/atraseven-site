@@ -38,6 +38,9 @@ test.describe.serial("escritório no celular", () => {
     await botao.click();
     await expect(menu).toBeVisible();
     await expect(menu.getByRole("button", { name: "Sair", exact: true })).toBeVisible();
+    for (const botaoDoRodape of await menu.locator(".e-menu-rodape .botao-link").all()) {
+      expect((await botaoDoRodape.boundingBox()).height).toBeGreaterThanOrEqual(48);
+    }
     await menu.getByRole("link", { name: "Tablets" }).click();
     await expect(admin.getByRole("heading", { name: "Tablets" })).toBeVisible();
     await expect(menu).toBeHidden();

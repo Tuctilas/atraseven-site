@@ -60,8 +60,9 @@ export function TelaTecnicos() {
  */
 function BotaoDeLiberacoes({ titulo, opcoes, marcados, salvando, aoMudar }) {
   const [aberta, setAberta] = useState(false);
-  return html`<button type="button" class="botao botao-pequeno e-liberacoes" aria-haspopup="dialog" onClick=${() => setAberta(true)}>
-      ${resumoDeLiberacoes(marcados, opcoes)} <span aria-hidden="true">▾</span>
+  const resumo = resumoDeLiberacoes(marcados, opcoes);
+  return html`<button type="button" class="botao botao-pequeno e-liberacoes" aria-haspopup="dialog" aria-label=${`${resumo}: ${titulo}`} onClick=${() => setAberta(true)}>
+      ${resumo} <span aria-hidden="true">▾</span>
     </button>
     <${FolhaDeBaixo} aberta=${aberta} titulo=${titulo} aoFechar=${() => setAberta(false)}>
       <div class="e-permissoes">${opcoes.map(
@@ -142,7 +143,7 @@ export function TelaTablets() {
           <td data-rotulo="O que pode fazer">${t.revogado_em ? "—" : html`<${PermissoesDoTablet} tablet=${t} />`}</td>
           <td class="e-acoes-linha">${!t.revogado_em && html`<button class="botao botao-pequeno perigo" onClick=${() => revogar(t)}>Revogar</button>`}</td></tr>`
       )}</tbody></table>`}
-    ${dados && dados.length > 0 && html`<p class="dica">Toque no resumo para escolher o que cada tablet pode fazer. Vale na hora, sem precisar ativar o tablet de novo.</p>`}
+    ${dados && dados.length > 0 && html`<p class="dica">Use o resumo para escolher o que cada tablet pode fazer. Vale na hora, sem precisar ativar o tablet de novo.</p>`}
   <//>`;
 }
 
@@ -289,6 +290,6 @@ export function TelaUsuarios() {
             <button class="botao botao-pequeno" onClick=${() => mudarAtivo(u)}>${u.ativo ? "Desativar" : "Ativar"}</button>
           </td></tr>`;
       })}</tbody></table>`}
-    ${dados && html`<p class="dica">Toque no resumo para marcar o que cada pessoa da equipe pode ver e usar. O admin vê tudo. Vale na hora. Quem pode mexer em Tablets consegue autorizar tablets, e um tablet vê relatórios e cadastra clientes.</p>`}
+    ${dados && html`<p class="dica">Use o resumo para marcar o que cada pessoa da equipe pode ver e usar. O admin vê tudo. Vale na hora. Quem pode mexer em Tablets consegue autorizar tablets, e um tablet vê relatórios e cadastra clientes.</p>`}
   <//>`;
 }

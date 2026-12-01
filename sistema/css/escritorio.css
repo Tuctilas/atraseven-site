@@ -195,12 +195,14 @@
   .e-menu { display: none; }
   .e-menu-aberto .e-menu {
     display: flex; position: fixed; z-index: 20; top: 56px; left: 0; right: 0;
-    height: auto; max-height: calc(100vh - 56px); overflow-y: auto;
+    height: auto; max-height: calc(100vh - 56px);
+    max-height: calc(100dvh - 56px); overflow-y: auto;
     border-right: 0; border-bottom: 1px solid var(--borda); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
   }
   .e-menu .e-marca { display: none; }
   .e-menu-item { min-height: 48px; }
   .e-menu-rodape { margin-top: 8px; border-top: 1px solid var(--borda); }
+  .e-menu-rodape .botao-link { min-height: 48px; }
   .e-menu-aberto .e-menu-fundo { display: block; position: fixed; inset: 0; z-index: 19; background: rgba(0, 0, 0, 0.4); }
 
   .e-conteudo { padding: 16px; }
