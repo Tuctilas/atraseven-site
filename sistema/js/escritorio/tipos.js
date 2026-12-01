@@ -100,7 +100,7 @@ export function TelaTipo({ id }) {
             <button class="botao botao-pequeno" aria-label=${`Subir ${i.rotulo}`} disabled=${ocupado || n === 0} onClick=${() => mover(n, -1)}>↑</button>
             <button class="botao botao-pequeno" aria-label=${`Descer ${i.rotulo}`} disabled=${ocupado || n === tipo.itens.length - 1} onClick=${() => mover(n, 1)}>↓</button>
           </td>
-          <td data-rotulo="Seção">${i.secao}</td><td data-rotulo="Item">${i.rotulo}${i.ativo ? "" : " (inativo)"}</td><td data-rotulo="Formato">${ROTULO_FORMATO[i.formato]}</td><td data-rotulo="Unidade">${i.unidade ?? ""}</td><td data-rotulo="Referência">${i.referencia ?? ""}</td>
+          <td data-rotulo="Seção">${i.secao}</td><td class="e-titulo-cartao" data-rotulo="Item">${i.rotulo}${i.ativo ? "" : " (inativo)"}</td><td data-rotulo="Formato">${ROTULO_FORMATO[i.formato]}</td><td data-rotulo="Unidade">${i.unidade ?? ""}</td><td data-rotulo="Referência">${i.referencia ?? ""}</td>
           <td class="e-acoes-linha">
             <button class="botao botao-pequeno" onClick=${() => setEditando(i)}>Editar</button>
             <button class="botao botao-pequeno" onClick=${() => executar(() => api.patch(`/api/itens/${i.id}`, { ativo: !i.ativo }), i.ativo ? "Item desativado." : "Item ativado.", recarregar)}>${i.ativo ? "Desativar" : "Ativar"}</button>

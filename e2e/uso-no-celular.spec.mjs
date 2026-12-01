@@ -195,6 +195,28 @@ test.describe.serial("escritório no celular", () => {
     }
   });
 
+  test("na tela de um tipo, o nome do item é o título do cartão e a Ordem vem depois", async ({ browser }) => {
+    await admin.goto("/sistema/#/tipos");
+    await admin.getByRole("link", { name: "Coroa e sem-fim" }).first().click();
+    await expect(admin.locator(".e-titulo")).toContainText("Checklist ·");
+    const linha = admin.locator(".e-tabela tbody tr").first();
+    const item = await linha.locator("td.e-titulo-cartao").boundingBox();
+    const ordem = linha.locator("td.e-ordem");
+    const seta = await ordem.getByRole("button", { name: /^Descer / }).boundingBox();
+    expect(item.y).toBeLessThan(seta.y);
+    expect(await ordem.evaluate((td) => getComputedStyle(td).fontSize)).not.toBe("20px");
+    expect(await ordem.evaluate((td) => getComputedStyle(td, "::before").content)).toBe('"Ordem"');
+
+    // No PC a tabela continua como antes: a Ordem é a primeira coluna.
+    const pc = await (await browser.newContext({ viewport: { width: 1280, height: 800 } })).newPage();
+    await entrar(pc, "teste@atraseven.local");
+    await pc.goto("/sistema/#/tipos");
+    await pc.getByRole("link", { name: "Coroa e sem-fim" }).first().click();
+    await expect(pc.locator(".e-titulo")).toContainText("Checklist ·");
+    await expect(pc.locator(".e-tabela tbody tr").first().locator("td").first()).toHaveClass(/e-ordem/);
+    await pc.context().close();
+  });
+
   test("na lista de tablets, cada linha é um cartão com o nome da coluna", async () => {
     await admin.goto("/sistema/#/tablets");
     const celula = admin.locator("tr", { hasText: "Tablet celular" }).locator("td[data-rotulo='Situação']");

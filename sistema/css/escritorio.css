@@ -227,7 +227,16 @@
   .e-tabela tfoot tr { border-style: dashed; background: none; }
   .e-acoes-linha { display: flex; flex-wrap: wrap; gap: 6px; padding-top: 8px; white-space: normal; text-align: left; }
   .e-acoes-linha .botao + .botao { margin-left: 0; }
-  .e-ordem .botao + .botao { margin-left: 6px; }
+  .e-ordem .botao + .botao { margin-left: 0; }
+
+  /* Tela de um tipo: a primeira célula é a Ordem (↑ ↓), mas o título do
+     cartão é o nome do item; a Ordem vira uma linha comum, antes das ações. */
+  .e-tabela tr:has(> td.e-ordem) { display: flex; flex-direction: column; }
+  .e-tabela td.e-titulo-cartao { order: -1; padding-bottom: 6px; font: 600 20px/1.25 var(--font-cond); }
+  .e-tabela td.e-titulo-cartao::before { content: none; }
+  .e-tabela td.e-ordem { order: 1; padding-bottom: 4px; font: inherit; }
+  .e-tabela td.e-ordem::before { content: attr(data-rotulo); }
+  .e-tabela tr:has(> td.e-ordem) > .e-acoes-linha { order: 2; }
 
   /* Ajustes menores. */
   .e-titulo { font-size: 30px; }
