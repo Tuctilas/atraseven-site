@@ -44,6 +44,18 @@ describe("caixa: categorias", () => {
     expect(renomear.dados.codigo).toBe("categoria_repetida");
   });
 
+  it("mesmo nome criado ou renomeado ao mesmo tempo: um passa, o outro é 409 categoria_repetida", async () => {
+    const juntas = await Promise.all([criar({ nome: "Frete", tipo: "saida" }), criar({ nome: "frete", tipo: "saida" })]);
+    expect(juntas.map((r) => r.status).sort()).toEqual([201, 409]);
+    expect(juntas.find((r) => r.status === 409).dados.codigo).toBe("categoria_repetida");
+
+    const a = (await criar({ nome: "Pedágio", tipo: "saida" })).dados;
+    const b = (await criar({ nome: "Combustível", tipo: "saida" })).dados;
+    const renomeadas = await Promise.all([mudar(a.id, { nome: "Viagem" }), mudar(b.id, { nome: "viagem" })]);
+    expect(renomeadas.map((r) => r.status).sort()).toEqual([200, 409]);
+    expect(renomeadas.find((r) => r.status === 409).dados.codigo).toBe("categoria_repetida");
+  });
+
   it("validação: tipo, nome e nada para salvar", async () => {
     expect((await criar({ nome: "X", tipo: "outro" })).dados.campos).toEqual({ tipo: "deve ser um de: entrada, saida" });
     expect((await criar({ tipo: "saida" })).dados.campos).toEqual({ nome: "obrigatório" });
