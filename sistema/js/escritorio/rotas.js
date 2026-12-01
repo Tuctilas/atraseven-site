@@ -7,6 +7,7 @@
  *   #/relatorios/12           ver relatório
  *   #/clientes[?q=&pagina=]   #/clientes/4    #/equipamentos/9
  *   #/tecnicos  #/tipos  #/tipos/2 (editor de checklist)  #/tablets  #/usuarios  #/site
+ *   #/caixa  #/dashboard      (só o admin)
  *   #/entrar                  login (sem sessão)
  *   #/esqueci                 "Esqueci minha senha" (sem sessão)
  *   #/senha/<token>           criar a senha pelo link do e-mail ou do convite
@@ -14,7 +15,7 @@
 import { query } from "../api.js";
 
 const FILTROS = ["status", "cliente_id", "os", "tecnico_id", "de", "ate", "q", "pagina"];
-const SIMPLES = ["tecnicos", "tipos", "tablets", "usuarios", "site"];
+const SIMPLES = ["tecnicos", "tipos", "tablets", "usuarios", "site", "caixa", "dashboard"];
 
 const id = (texto) => (/^[1-9]\d{0,9}$/.test(texto ?? "") ? Number(texto) : null);
 /** O token do link de senha: 64 caracteres hexadecimais, como o servidor gera. */
