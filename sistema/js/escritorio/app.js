@@ -22,10 +22,12 @@ import { TelaTecnicos, TelaTablets, TelaUsuarios } from "./cadastros.js";
 import { TelaTipos, TelaTipo } from "./tipos.js";
 import { TelaSite } from "./site.js";
 import { TelaCaixa } from "./caixa.js";
+import { TelaDashboard } from "./dashboard.js";
 import { BotaoTema } from "../tema.js";
 
 const MENU = [
   ["relatorios", "Relatórios"],
+  ["dashboard", "Dashboard"],
   ["caixa", "Caixa"],
   ["clientes", "Clientes"],
   ["tecnicos", "Técnicos"],
@@ -75,6 +77,8 @@ function tela(rota, sessao) {
       return html`<${TelaSite} />`;
     case "caixa":
       return html`<${TelaCaixa} />`;
+    case "dashboard":
+      return html`<${TelaDashboard} />`;
     default:
       return html`<${TelaRelatorios} filtros=${rota.filtros ?? {}} />`;
   }
