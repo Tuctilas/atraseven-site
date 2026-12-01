@@ -6,6 +6,12 @@
       "runtimeExecutable": "npx",
       "runtimeArgs": ["-y", "serve", ".", "-l", "4178"],
       "port": 4178
+    },
+    {
+      "name": "sistema",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["run", "sistema:dev"],
+      "port": 8788
     }
   ]
 }
