@@ -87,6 +87,12 @@ const ROTAS = [
   ["POST", "/api/caixa/dia/fechar", A],
   ["GET", "/api/caixa/dias", A],
   ["POST", "/api/caixa/dias/1/reabrir", A],
+  ["GET", "/api/caixa/lancamentos", A],
+  ["POST", "/api/caixa/lancamentos", A],
+  ["PATCH", "/api/caixa/lancamentos/1", A],
+  ["DELETE", "/api/caixa/lancamentos/1", A],
+  ["POST", "/api/caixa/lancamentos/1/baixa", A],
+  ["POST", "/api/caixa/lancamentos/1/estorno", A],
 ];
 
 const PADRAO = ["relatorios", "clientes"];
