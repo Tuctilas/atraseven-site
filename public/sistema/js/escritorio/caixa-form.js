@@ -17,7 +17,8 @@ const textoDoCliente = (c) => `${c.nome}${c.cnpj ? ` · ${c.cnpj}` : ""}`;
 
 /**
  * Busca no cadastro de clientes (nome ou CNPJ, a partir de 2 letras). Com
- * um cliente escolhido, mostra ele e um ✕ para tirar.
+ * um cliente escolhido, mostra ele e um ✕ para tirar. Enter na busca não
+ * envia o formulário em volta: escolhe o primeiro achado, se houver.
  */
 export function BuscaCliente({ id, rotulo = "Cliente (opcional)", cliente, aoEscolher }) {
   const [texto, setTexto] = useState("");
@@ -40,6 +41,17 @@ export function BuscaCliente({ id, rotulo = "Cliente (opcional)", cliente, aoEsc
     return () => clearTimeout(espera);
   }, [texto]);
 
+  function escolher(c) {
+    aoEscolher({ id: c.id, nome: c.nome, cnpj: c.cnpj });
+    setTexto("");
+    setAchados([]);
+  }
+  function teclou(e) {
+    if (e.key !== "Enter") return;
+    e.preventDefault();
+    if (achados.length > 0) escolher(achados[0]);
+  }
+
   if (cliente) {
     return html`<div class="campo"><span class="campo-rotulo">${rotulo}</span>
       <p class="e-chip">${textoDoCliente(cliente)} <button type="button" class="botao-link" aria-label="Tirar o cliente" onClick=${() => aoEscolher(null)}>✕</button></p>
@@ -47,14 +59,11 @@ export function BuscaCliente({ id, rotulo = "Cliente (opcional)", cliente, aoEsc
   }
   return html`<div class="campo cx-busca">
     <label class="campo-rotulo" for=${id}>${rotulo}</label>
-    <input id=${id} class="entrada" type="search" placeholder="Nome ou CNPJ" autocomplete="off" value=${texto} onInput=${(e) => setTexto(e.currentTarget.value)} />
+    <input id=${id} class="entrada" type="search" placeholder="Nome ou CNPJ" autocomplete="off" value=${texto}
+      onInput=${(e) => setTexto(e.currentTarget.value)} onKeyDown=${teclou} />
     ${achados.length > 0 &&
     html`<ul class="cx-achados">${achados.map(
-      (c) => html`<li key=${c.id}><button type="button" class="botao-link" onClick=${() => {
-        aoEscolher({ id: c.id, nome: c.nome, cnpj: c.cnpj });
-        setTexto("");
-        setAchados([]);
-      }}>${textoDoCliente(c)}</button></li>`
+      (c) => html`<li key=${c.id}><button type="button" class="botao-link" onClick=${() => escolher(c)}>${textoDoCliente(c)}</button></li>`
     )}</ul>`}
   </div>`;
 }
