@@ -15,8 +15,9 @@ import { registrar as fotos } from "./fotos.js";
 import { registrar as ciclo } from "./ciclo.js";
 import { registrar as site } from "./site.js";
 import { registrar as caixaCategorias } from "./caixa-categorias.js";
+import { registrar as caixaDias } from "./caixa-dias.js";
 
 export const registradores = [
   sessao, senha, tablets, usuarios, tecnicos, clientes, equipamentos, tipos, relatorios, preenchimento, fotos, ciclo, site,
-  caixaCategorias,
+  caixaCategorias, caixaDias,
 ];
