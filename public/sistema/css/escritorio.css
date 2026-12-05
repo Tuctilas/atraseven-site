@@ -6,7 +6,7 @@
 .e-app { display: grid; grid-template-columns: 230px 1fr; min-height: 100vh; font-size: 16px; }
 .e-app .botao { min-height: 44px; padding: 0 16px; font-size: 18px; }
 .e-app .botao-pequeno { min-height: 36px; padding: 0 12px; font-size: 16px; }
-.e-app .entrada { min-height: 42px; padding: 6px 10px; }
+.e-app .entrada { --altura-campo: 42px; padding: 6px 10px; }
 .e-app .campo-rotulo { font-size: 15px; }
 
 /* ── Menu ─────────────────────────────────────────────────── */
@@ -283,6 +283,9 @@
   .e-titulo { font-size: 30px; }
   .e-acoes { width: 100%; }
   .e-acoes .botao { flex: 1 1 auto; }
+  /* Campo no topo da página (o Mês do Dashboard) com a largura toda, como
+     os outros campos; sem isto só os botões esticavam e ele ficava estreito. */
+  .e-acoes > .campo { flex: 1 1 100%; }
   .e-filtros { grid-template-columns: 1fr; }
   .e-filtros .acoes { flex-wrap: wrap; }
   .e-paginacao { flex-wrap: wrap; }

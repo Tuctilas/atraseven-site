@@ -135,12 +135,29 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .campo { display: flex; flex-direction: column; gap: 6px; }
 .campo-rotulo { font: 600 18px var(--font-cond); color: var(--texto-2); margin: 0; }
 .entrada {
-  min-height: var(--toque); width: 100%; padding: 10px 14px;
+  min-height: var(--altura-campo, var(--toque)); width: 100%; padding: 10px 14px;
   border: 1px solid var(--campo-borda); border-radius: var(--raio); background: var(--campo);
+}
+/* Todo campo de uma linha com a mesma altura e o mesmo desenho, em qualquer
+   navegador. Só com min-height e a aparência nativa, o Safari do iPhone
+   desenha data, mês, busca e lista do jeito dele (data mais alta e com o
+   texto no meio, busca arredondada, lista com degradê), e os campos de uma
+   mesma tela saíam de tamanhos diferentes. */
+input.entrada, select.entrada { height: var(--altura-campo, var(--toque)); -webkit-appearance: none; appearance: none; }
+input.entrada-codigo { height: auto; }
+.entrada::-webkit-date-and-time-value { margin: 0; text-align: left; }
+.entrada::-webkit-search-decoration { -webkit-appearance: none; }
+/* Sem a aparência nativa a lista perde a seta: esta usa a cor do texto,
+   então acompanha o tema claro e o escuro. */
+select.entrada {
+  padding-right: 40px;
+  background-image: linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(135deg, currentColor 50%, transparent 50%);
+  background-position: right 20px center, right 14px center;
+  background-size: 6px 6px; background-repeat: no-repeat;
 }
 textarea.entrada { resize: vertical; }
 .entrada:focus { outline: 3px solid var(--primaria-suave); border-color: var(--primaria); }
-.entrada:disabled { background: var(--superficie); color: var(--texto); }
+.entrada:disabled { background-color: var(--superficie); color: var(--texto); }
 .entrada-codigo { font: 44px var(--font-display); letter-spacing: 0.4em; text-align: center; }
 .entrada-medida { width: 160px; text-align: right; }
 .acoes { display: flex; flex-wrap: wrap; gap: 12px; }

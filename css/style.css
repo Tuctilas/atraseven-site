@@ -739,6 +739,11 @@ html { scroll-behavior: smooth; }
   outline: none;
   width: 100%;
   transition: border-color 0.2s;
+  /* Sem isto o iPhone arredonda e sombreia os inputs, mas não a lista
+     (que já tinha appearance: none), e o formulário ficava desigual. */
+  -webkit-appearance: none;
+  appearance: none;
+  border-radius: 0;
 }
 .form-group input:focus,
 .form-group select:focus,
