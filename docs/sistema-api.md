@@ -138,7 +138,7 @@ com o admin, para ninguém conseguir se dar mais acesso.
 | `relatorios` | Relatórios | `GET /api/relatorios`, `GET /api/relatorios/:id`, `GET /api/relatorios/contagem`, `GET /api/fotos/:id`, `GET /api/equipamentos/:id/historico`, `POST /api/relatorios/:id/status`, `POST /api/relatorios/:id/reabrir` |
 | `clientes` | Clientes | `POST /api/clientes`, `PATCH /api/clientes/:id`, `POST /api/equipamentos`, `PATCH /api/equipamentos/:id` |
 | `tecnicos` | Técnicos | `POST /api/tecnicos`, `PATCH /api/tecnicos/:id` |
-| `tipos` | Tipos e checklists | `GET /api/tipos/:id`, `POST /api/tipos`, `PATCH /api/tipos/:id`, `POST /api/tipos/:id/itens`, `PATCH /api/itens/:id`, `PUT /api/tipos/:id/ordem` |
+| `tipos` | Tipos e checklists | `GET /api/tipos/:id`, `POST /api/tipos`, `PATCH /api/tipos/:id`, `DELETE /api/tipos/:id`, `POST /api/tipos/:id/itens`, `PATCH /api/itens/:id`, `DELETE /api/itens/:id`, `PUT /api/tipos/:id/ordem` |
 | `tablets` | Tablets | `GET /api/tablets`, `POST /api/tablets/codigo`, `PATCH /api/tablets/:id`, `POST /api/tablets/:id/revogar` |
 | `site` | Site | `GET /api/site/admin`, `PUT /api/site/admin`, `POST /api/site/fotos`, `GET /api/site/versoes`, `POST /api/site/versoes/:id/restaurar` |
 
@@ -297,8 +297,10 @@ ativar o tablet de novo. Sessão do escritório não é afetada (ela segue os
 | `GET /api/tipos/:id` | M:`tipos` | — | tipo + `itens: [item de checklist]` |
 | `POST /api/tipos` | M:`tipos` | `{ nome }` | `201` tipo · `409 nome_em_uso` |
 | `PATCH /api/tipos/:id` | M:`tipos` | `{ nome?, ativo? }` | tipo · `409 nome_em_uso` |
+| `DELETE /api/tipos/:id` | M:`tipos` | — | `{ ok: true }`, apaga o tipo e os itens dele · `409 tipo_em_uso` se algum equipamento ou relatório usa o tipo (aí, desative) |
 | `POST /api/tipos/:id/itens` | M:`tipos` | `{ secao, rotulo, formato, unidade?, referencia? }` | `201` item de checklist |
 | `PATCH /api/itens/:id` | M:`tipos` | os mesmos + `ativo?`, parciais | item de checklist |
+| `DELETE /api/itens/:id` | M:`tipos` | — | `{ ok: true }`; os relatórios já abertos guardam a própria cópia e não mudam |
 | `PUT /api/tipos/:id/ordem` | M:`tipos` | `{ ids: [...] }` (todos os itens do tipo, na ordem nova) | tipo com itens |
 
 - **cliente**: `{ id, nome, cnpj, cidade, contato, criado_em, atualizado_em }`

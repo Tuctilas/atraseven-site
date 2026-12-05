@@ -1,7 +1,7 @@
 /**
  * escritorio/tipos.js | Tipos de redutor e o editor de checklist de cada
  * um: criar e editar itens (seção, rótulo, formato, unidade, referência),
- * reordenar e desativar. Mudanças valem só para relatórios novos (cada
+ * reordenar, desativar e apagar. Mudanças valem só para relatórios novos (cada
  * relatório guarda a própria cópia do checklist).
  */
 import { html, useState } from "../preact.js";
@@ -49,6 +49,7 @@ export function TelaTipos() {
             <a class="botao botao-pequeno" href=${`#/tipos/${t.id}`}>Checklist</a>
             <button class="botao botao-pequeno" onClick=${() => setEditando(t)}>Renomear</button>
             <button class="botao botao-pequeno" onClick=${() => executar(() => api.patch(`/api/tipos/${t.id}`, { ativo: !t.ativo }), t.ativo ? "Tipo desativado." : "Tipo ativado.", recarregar)}>${t.ativo ? "Desativar" : "Ativar"}</button>
+            <button class="botao botao-pequeno perigo" onClick=${() => confirm(`Apagar o tipo "${t.nome}" e todo o checklist dele? Não dá para desfazer.`) && executar(() => api.del(`/api/tipos/${t.id}`), "Tipo apagado.", recarregar)}>Apagar</button>
           </td></tr>`
       )}</tbody></table>`}
   <//>`;
@@ -104,6 +105,7 @@ export function TelaTipo({ id }) {
           <td class="e-acoes-linha">
             <button class="botao botao-pequeno" onClick=${() => setEditando(i)}>Editar</button>
             <button class="botao botao-pequeno" onClick=${() => executar(() => api.patch(`/api/itens/${i.id}`, { ativo: !i.ativo }), i.ativo ? "Item desativado." : "Item ativado.", recarregar)}>${i.ativo ? "Desativar" : "Ativar"}</button>
+            <button class="botao botao-pequeno perigo" disabled=${ocupado} onClick=${() => confirm(`Apagar o item "${i.rotulo}"? Os relatórios já abertos continuam com ele.`) && executar(() => api.del(`/api/itens/${i.id}`), "Item apagado.", recarregar)}>Apagar</button>
           </td></tr>`
       )}</tbody></table>`}
   <//>`;

@@ -69,6 +69,24 @@ export function registrar(add) {
     return json(comAtivo(await buscarTipo(env, id)));
   });
 
+  // Só apaga tipo que nenhum equipamento nem relatório usa (eles apontam para
+  // o tipo no banco); em uso, o caminho é desativar. A condição vai no WHERE
+  // dos dois comandos do mesmo lote: um equipamento cadastrado no meio não
+  // deixa o tipo apagado pela metade.
+  add("DELETE", "/api/tipos/:id", ["mod:tipos"], async ({ env, params }) => {
+    const id = idDaRota(params.id);
+    await buscarTipo(env, id);
+    const semUso = "NOT EXISTS (SELECT 1 FROM equipamentos WHERE tipo_id = ?) AND NOT EXISTS (SELECT 1 FROM relatorios WHERE tipo_id = ?)";
+    const [, apagou] = await env.DB.batch([
+      env.DB.prepare(`DELETE FROM itens_checklist WHERE tipo_id = ? AND ${semUso}`).bind(id, id, id),
+      env.DB.prepare(`DELETE FROM tipos_redutor WHERE id = ? AND ${semUso}`).bind(id, id, id),
+    ]);
+    if (apagou.meta.changes === 0) {
+      throw new ErroHttp(409, "Este tipo tem equipamentos ou relatórios e não pode ser apagado. Desative-o para não aparecer mais.", { codigo: "tipo_em_uso" });
+    }
+    return json({ ok: true });
+  });
+
   add("POST", "/api/tipos/:id/itens", ["mod:tipos"], async ({ request, env, params }) => {
     const tipoId = idDaRota(params.id);
     await buscarTipo(env, tipoId);
@@ -95,6 +113,14 @@ export function registrar(add) {
     }
     await stmtAtualizar(env, "itens_checklist", id, valores).run();
     return json(comAtivo(await env.DB.prepare(`SELECT ${CAMPOS_ITEM} FROM itens_checklist WHERE id = ?`).bind(id).first()));
+  });
+
+  // Pode apagar sempre: cada relatório já tem a própria cópia do checklist.
+  add("DELETE", "/api/itens/:id", ["mod:tipos"], async ({ env, params }) => {
+    const id = idDaRota(params.id);
+    await primeiroOu404(env, "SELECT id FROM itens_checklist WHERE id = ?", [id], "Item não encontrado.");
+    await env.DB.prepare("DELETE FROM itens_checklist WHERE id = ?").bind(id).run();
+    return json({ ok: true });
   });
 
   add("PUT", "/api/tipos/:id/ordem", ["mod:tipos"], async ({ request, env, params }) => {
